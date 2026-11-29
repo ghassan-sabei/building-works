@@ -317,7 +317,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.2";
+const APP_VERSION = "3.3";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -1241,10 +1241,13 @@ function bldModal(b){
       <button class="btn sec sm" id="aR" ${hasR?"disabled":""}>+ السطح</button>
       <button class="btn sec sm" id="aCor" style="grid-column:1/-1">+ ممر لجميع الطوابق التي تحتوي على شقق</button>
       <button class="btn sec sm" id="aSh" style="grid-column:1/-1">+ منور لكل شقة في جميع الطوابق</button>
-      <div class="row" style="grid-column:1/-1"><span class="muted">عدد الأدراج</span><input type="text" id="aStN" inputmode="numeric" value="${Math.max(2,...b.floors.map(f=>f.flats.filter(isSt).length))}" style="width:56px;text-align:center"><button class="btn sec sm grow" id="aSt">+ أدراج لجميع الطوابق (من السرداب إلى السطح)</button></div>
+      <div class="row" style="grid-column:1/-1"><span class="muted">عدد الأدراج</span><input type="text" id="aStN" inputmode="numeric" value="${Math.max(2,...b.floors.map(f=>f.flats.filter(isSt).length))}" style="width:56px;text-align:center"><button class="btn sec sm grow" id="aSt">+ أدراج لجميع الطوابق</button></div>
     </div>
     <div class="row" style="margin-top:10px"><span class="muted">الطوابق من</span><input type="text" id="aF" inputmode="numeric" value="${nextN}" style="width:64px;text-align:center"><span class="muted">إلى</span><input type="text" id="aT" inputmode="numeric" placeholder="20" style="width:64px;text-align:center"><button class="btn ok sm" id="aN">+ إضافة</button></div>
     <div class="row" style="margin-top:10px"><input type="text" id="aC" class="grow" placeholder="اسم آخر، مثلاً: ميزانين"><button class="btn sec sm" id="aCA">+ إضافة</button></div>
+    ${(()=>{ const names=[...new Set(b.floors.flatMap(f=>f.flats.map(x=>x.name)))].sort(natCmp);
+      return names.length?`<div class="sect">حذف وحدة من جميع الطوابق <small>مثلاً درج أو شفت أُضيف بالخطأ. الوحدات المسجّل عليها أعمال لا تُحذف.</small></div>
+      <div class="row"><select id="dU" class="grow">${names.map(nm=>{ const c=b.floors.filter(f=>f.flats.some(x=>x.name===nm)).length; return `<option value="${esc(nm)}">${esc(nm)} — في ${c} طابق</option>`; }).join("")}</select><button class="btn bad sm" id="dUB">حذف</button></div>`:""; })()}
     <div class="err" id="aE"></div>
     <div class="actions"><button class="btn sec" id="bmX">إغلاق</button></div>`);
   const add=(name,r,k)=>{ if(b.floors.some(f=>k?(f.k===k&&f.r===r):fLabel(f)===name)) return false;
@@ -1260,6 +1263,14 @@ function bldModal(b){
   $("aR").onclick=()=>{ add("",11000,"roof"); again(); };
   $("aSh").onclick=()=>{ let n=0; b.floors.forEach(f=>f.flats.filter(x=>!isAux(x)).forEach(x=>{ if(!shaftOf(f,x)){ f.flats.push({id:"x"+uid(),name:"منور "+x.name,k:"sh",of:x.id}); n++; } }));
     if(!n){ $("aE").textContent="جميع الشقق لديها منور"; return; } again(); toast(`تمت إضافة ${n} منور ✓`); };
+  if($("dUB")) $("dUB").onclick=()=>{ const nm=$("dU").value; if(!nm) return;
+    const hits=b.floors.flatMap(f=>f.flats.filter(x=>x.name===nm).map(x=>({f,x})));
+    const free=hits.filter(h=>!flatUses(b,h.f,h.x)&&!Object.values(S.notes).some(n=>n.b===b.id&&n.x===h.x.id)), busy=hits.length-free.length;
+    if(!free.length){ $("aE").textContent=`لا يمكن الحذف: الوحدة "${nm}" مسجّل عليها أعمال أو ملاحظات في جميع الطوابق`; return; }
+    if(!confirm(`هل تريد حذف "${nm}" من ${free.length} طابق؟${busy?`\n(سيتم تجاوز ${busy} طابق لوجود أعمال أو ملاحظات مسجلة)`:""}`)) return;
+    free.forEach(h=>{ h.f.flats=h.f.flats.filter(y=>y!==h.x);
+      Object.keys(S.manual).forEach(k=>{ if(k.split("|")[2]===h.x.id) delete S.manual[k]; }); });
+    again(); toast(`تم حذف "${nm}" من ${free.length} طابق ✓`); };
   $("aSt").onclick=()=>{ const k=parseInt(nd($("aStN").value)); if(!(k>=1&&k<=10)){ $("aE").textContent="يُرجى كتابة عدد الأدراج (1 إلى 10)"; return; }
     if(!b.floors.length){ $("aE").textContent="يُرجى إضافة الطوابق أولاً"; return; }
     let n=0; b.floors.forEach(f=>{ for(let i=1;i<=k;i++){ const nm="درج "+i; if(!f.flats.some(x=>isSt(x)&&x.name===nm)){ f.flats.push({id:"x"+uid(),name:nm,k:"st"}); n++; } } });

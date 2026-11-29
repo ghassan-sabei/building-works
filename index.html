@@ -166,6 +166,8 @@
   .rep td.w{text-align:right;line-height:1.45}
   .rep tr.grp td{background:#f3f5f9;font-weight:700;text-align:right}
   .rep tr.tot td{background:#eef1f6;font-weight:700}
+  .rep .pgbrk{height:1px}
+  @media print{ .rep .pgbrk{page-break-after:always;break-after:page} }
   .rep .sign{display:flex;justify-content:space-around;margin-top:30px;font-size:14px}
   .rep .sign div{border-top:1px solid #333;padding-top:4px;min-width:140px;text-align:center}
   @media print{
@@ -315,7 +317,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.1";
+const APP_VERSION = "3.2";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -601,7 +603,19 @@ function renderProgress(){
     hookB(); return;
   }
   const P=bldProgress(b), t=progT&&trById(progT);
-  h+=`<div class="seg"><button data-m="trade" class="${progMode==="trade"?"on":""}">حسب الصنف</button><button data-m="flat" class="${progMode==="flat"?"on":""}">حسب الشقة</button></div>`;
+  h+=`<div class="seg"><button data-m="trade" class="${progMode==="trade"?"on":""}">حسب الصنف</button><button data-m="floor" class="${progMode==="floor"?"on":""}">حسب الطابق</button><button data-m="flat" class="${progMode==="flat"?"on":""}">حسب الشقة</button></div>`;
+  if(progMode==="floor"){
+    h+=`<div class="card"><div class="pgh"><b>بناية <bdi>${esc(b.name)}</bdi> — الإنجاز الكلي</b><b class="big">${pctTxt(P.total)}</b></div>${bar(P.total)}
+      <div class="muted" style="margin-top:6px">إنجاز الطابق = متوسط نسب الأصناف في الطابق</div>
+      <div class="actions" style="margin-top:10px"><button class="btn sec sm" id="pgPv">🔍 معاينة</button><button class="btn ok sm" id="pgSh">📤 إرسال PDF</button></div></div>`+
+      floorsOf(b).slice().reverse().map(f=>{ const F=floorProg(b,P,f);
+        return `<div class="card"><div class="pgh"><b>${esc(fLabel(f))} ${noteBadge(Object.values(S.notes).filter(n=>n.b===b.id&&n.f===f.id&&n.st!=="acc"))}</b><b>${pctTxt(F.tot)}</b></div>${bar(F.tot)}
+          <div class="cnts">${P.per.map((x,i)=>F.per[i]==null?"":`<span><b>${esc(x.t.name)}</b> <bdi>${pctTxt(F.per[i])}</bdi></span>`).join("")}<span class="muted">${F.us.length} وحدة</span></div></div>`; }).join("");
+    box.innerHTML=h; hookB(); hookSeg();
+    $("pgPv").onclick=()=>openPreview(progRep(b,P),progName(b));
+    $("pgSh").onclick=()=>sharePdf(null,progName(b),progRep(b,P));
+    return;
+  }
   if(progMode==="flat"){
     const f=progU&&flById(b,progU.f), x=f&&progU.x?f.flats.find(y=>y.id===progU.x):null;
     if(f&&(x||!progU.x)){
@@ -658,16 +672,24 @@ function unitModal(b,f,x,t){
     save(); unitModal(b,f,x,t); renderProgress(); });
 }
 const progName = b => `progress-${b.name.replace(/[^\w\-]/g,"")}-${today()}.pdf`;
+/* نسبة الطابق: لكل صنف متوسط وحداته بالطابق، ثم متوسط الأصناف */
+function floorProg(b,P,f){ const us=P.units.filter(u=>u.f===f);
+  const per=P.per.map(x=>avg(us.map(u=>unitPct(P.dm,b,u,x.t))));
+  return {us, per, tot:avg(per)}; }
 function progRep(b,P){
   const fs=floorsOf(b), per=P.per, tys=FTYPES.map(z=>z[0]).filter(ty=>per.some(x=>x.by[ty]));
-  const rows=fs.map(f=>{ const us=P.units.filter(u=>u.f===f);
-    return `<tr><td>${esc(fLabel(f))}</td><td>${us.filter(u=>u.x&&!isAux(u.x)).length||"—"}</td>${per.map(x=>{ const p=avg(us.map(u=>unitPct(P.dm,b,u,x.t))); return `<td class="${pctCls(p)}">${pctTxt(p)}</td>`; }).join("")}<td><b>${pctTxt(avg(per.map(x=>avg(us.map(u=>unitPct(P.dm,b,u,x.t))))))}</b></td></tr>`; }).join("");
+  const head=`<h2>نسبة الإنجاز — بناية <bdi>${esc(b.name)}</bdi></h2><div class="sub">${S.project?esc(S.project)+" — ":""}${dayName(today())} ${dmy(today())}</div>`;
+  const rows=fs.map(f=>{ const F=floorProg(b,P,f);
+    return `<tr><td>${esc(fLabel(f))}</td><td>${F.us.length}</td>${F.per.map(p=>`<td class="${pctCls(p)}">${pctTxt(p)}</td>`).join("")}<td class="${pctCls(F.tot)}"><b>${pctTxt(F.tot)}</b></td></tr>`; }).join("");
   const el=document.createElement("div"); el.className="rep";
-  el.innerHTML=`<h2>نسبة الإنجاز — بناية <bdi>${esc(b.name)}</bdi></h2><div class="sub">${S.project?esc(S.project)+" — ":""}${dayName(today())} ${dmy(today())}</div>
+  el.innerHTML=head+`<h3><span>القسم الأول: حسب الصنف</span><span></span></h3>
     <table><thead><tr><th>الصنف</th><th>الإنجاز</th>${tys.map(ty=>`<th>${CNT[ty]} المنتهية</th>`).join("")}</tr></thead><tbody>${per.map(x=>`<tr><td>${esc(x.t.name)}</td><td class="${pctCls(x.pct)}"><b>${pctTxt(x.pct)}</b></td>${tys.map(ty=>`<td>${x.by[ty]?`${x.by[ty].full} من ${x.by[ty].n}`:"—"}</td>`).join("")}</tr>`).join("")}
-    <tr class="tot"><td>الإنجاز الكلي</td><td>${pctTxt(P.total)}</td>${tys.map(()=>"<td></td>").join("")}</tr></tbody></table>
-    <h4>حسب الطابق</h4>
-    <table class="pg"><thead><tr><th>الطابق</th><th>شقق</th>${per.map(x=>`<th>${esc(x.t.name)}</th>`).join("")}<th>الكلي</th></tr></thead><tbody>${rows}</tbody></table>
+    <tr class="tot"><td>إنجاز البناية الكلي</td><td>${pctTxt(P.total)}</td>${tys.map(()=>"<td></td>").join("")}</tr></tbody></table>
+    <div class="sign"><div>المشرف</div><div>المهندس</div></div>
+    <div class="pgbrk"></div>`+head+`<h3><span>القسم الثاني: حسب الطابق</span><span></span></h3>
+    <table class="pg"><thead><tr><th>الطابق</th><th>الوحدات</th>${per.map(x=>`<th>${esc(x.t.name)}</th>`).join("")}<th>إنجاز الطابق</th></tr></thead><tbody>${rows}
+    <tr class="tot"><td>البناية كاملة</td><td>${P.units.length}</td>${per.map(x=>`<td>${pctTxt(x.pct)}</td>`).join("")}<td>${pctTxt(P.total)}</td></tr></tbody></table>
+    <div class="muted" style="font-size:11px;margin-top:6px">إنجاز الطابق = متوسط نسب الأصناف في الطابق. البناية كاملة = متوسط نسب الأصناف على جميع وحدات البناية.</div>
     <div class="sign"><div>المشرف</div><div>المهندس</div></div>`;
   return el;
 }
@@ -1083,13 +1105,16 @@ async function buildPages(rep){
   try{
     const top=box.getBoundingClientRect().top;
     const cuts=[...box.querySelectorAll("tr,h2,h3,h4,.sub,.sign")].map(el=>Math.ceil(el.getBoundingClientRect().bottom-top)).sort((a,b)=>a-b);
+    const brks=[...box.querySelectorAll(".pgbrk")].map(el=>Math.floor(el.getBoundingClientRect().top-top)).sort((a,b)=>a-b);
     const total=Math.ceil(box.scrollHeight), SC=2;
     const cv=await window.html2canvas(box,{scale:SC,backgroundColor:"#fff",width:PW,height:total,windowWidth:PW});
     const avail=PH-2*PM, pages=[];
     let start=0;
     while(start<total-1){
       let end=Math.min(total,start+avail);
-      if(end<total){ const c=cuts.filter(b=>b>start+20&&b<=end); if(c.length) end=c[c.length-1]; }
+      const fb=brks.find(b=>b>start+5&&b<end);
+      if(fb) end=fb;
+      else if(end<total){ const c=cuts.filter(b=>b>start+20&&b<=end); if(c.length) end=c[c.length-1]; }
       const pg=document.createElement("canvas"); pg.width=PW*SC; pg.height=PH*SC;
       const g=pg.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,pg.width,pg.height);
       g.drawImage(cv,0,start*SC,PW*SC,(end-start)*SC,0,PM*SC,PW*SC,(end-start)*SC);

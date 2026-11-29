@@ -178,6 +178,7 @@
     section{display:none!important}
     #tab-reports{display:block!important}
     #printArea{border:0;padding:0;overflow:visible}
+    #aiBox{display:none!important}
     .rep table{font-size:11px}
     .rep tr{page-break-inside:avoid}
   }
@@ -227,6 +228,7 @@
 
   <!-- ===== التقارير ===== -->
   <section id="tab-reports" class="hidden">
+    <div id="aiBox"></div>
     <div class="card" id="rControls">
       <div class="rform">
         <div class="full">
@@ -317,7 +319,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.3";
+const APP_VERSION = "3.4";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -796,6 +798,110 @@ function openNote(n){
   }
 }
 
+/* ---------- اسأل Claude ----------
+   يجهّز ملفاً نصياً فيه السؤال والتعليمات والبيانات المحسوبة من التطبيق نفسه
+   (حتى تطابق أرقام Claude أرقام التطبيق)، ثم يفتح قائمة المشاركة لاختيار تطبيق Claude */
+const AI_SUGG=["نسب إنجاز الكهرباء حسب الطوابق، جاهزة للطباعة","ملخص إنجاز البناية لإرساله إلى المهندس","ما الطوابق الأكثر تأخراً في كل صنف؟","ملاحظات الاستلام المفتوحة وأقدمها","الكميات المنفذة خلال آخر أسبوع"];
+function aiPack(q,bid,days){
+  const L=[], P2=s=>L.push(s), since=addDays(today(),-(days||30));
+  P2("# طلب تقرير من تطبيق «كشف أعمال البنايات»");
+  P2("");
+  P2("## السؤال");
+  P2(q);
+  P2("");
+  P2("## التعليمات");
+  P2("- أجب باللغة العربية الفصحى وبمصطلحات هندسية واضحة.");
+  P2("- اعتمد على الأرقام الواردة في هذا الملف كما هي، فهي محسوبة من التطبيق؛ لا تُعِد حسابها ولا تخترع أرقاماً غير موجودة.");
+  P2("- اجعل الإجابة تقريراً منسقاً جاهزاً للطباعة: عنوان، تاريخ، جداول، وملخص قصير في النهاية.");
+  P2("- إذا لم تكفِ البيانات للإجابة فاذكر ذلك صراحة.");
+  P2("");
+  P2("## معلومات عامة");
+  P2(`- المشروع: ${S.project||"—"}`);
+  P2(`- تاريخ التقرير: ${dayName(today())} ${dmy(today())}`);
+  P2("- طريقة الحساب: لكل صنف مراحل بأوزان حسب نوع الوحدة (شقة، ممر، منور، درج، سرداب، فيلا، سطح). نسبة الوحدة في الصنف = مجموع أوزان المراحل المنتهية ÷ مجموع الأوزان (المرحلة المقاسة بالمتر المربع تُحتسب بنسبة الكمية المنفذة). إنجاز الطابق = متوسط نسب الأصناف في الطابق. إنجاز البناية = متوسط نسب الأصناف على جميع وحدات البناية. «—» تعني أن الصنف لا يُطبَّق على هذه الوحدة.");
+  P2("");
+  P2("## الأصناف والمراحل (الوزن، والكمية بالمتر المربع إن وجدت)");
+  S.trades.forEach(t=>{ P2(`### ${t.name}`);
+    FTYPES.forEach(([ty,nm])=>{ const st=stagesFor(t,ty); if(st.length) P2(`- ${nm}: `+st.map(s=>`${s.name} (وزن ${+s.w||0}${+s.q>0?`، ${fmtQ(s.q)} م²`:""})`).join("، ")); }); });
+  P2("");
+  const tx=s=>String(s).replace(/<[^>]+>/g,"");
+  S.buildings.filter(b=>!bid||b.id===bid).forEach(b=>{
+    P2(`## البناية ${b.name}`);
+    const units=unitsOf(b), trs=S.trades.filter(t=>trWeight(t)>0);
+    if(!units.length||!trs.length){ P2("(لا توجد طوابق/وحدات أو أصناف مسجلة لهذه البناية)"); P2(""); return; }
+    const P=bldProgress(b);
+    P2(`- إنجاز البناية الكلي: ${tx(pctTxt(P.total))}`);
+    P2(`- عدد الوحدات: ${FTYPES.map(([ty])=>{ const n=units.filter(u=>utype(u.f,u.x)===ty).length; return n?`${CNT[ty]} ${n}`:""; }).filter(Boolean).join("، ")}`);
+    P2("");
+    const tys=FTYPES.map(z=>z[0]).filter(ty=>P.per.some(x=>x.by[ty]));
+    P2("### حسب الصنف");
+    P2("| الصنف | الإنجاز | "+tys.map(ty=>CNT[ty]+" المنتهية").join(" | ")+" |");
+    P2("|"+" --- |".repeat(2+tys.length));
+    P.per.forEach(x=>P2(`| ${x.t.name} | ${tx(pctTxt(x.pct))} | `+tys.map(ty=>x.by[ty]?`${x.by[ty].full} من ${x.by[ty].n}`:"—").join(" | ")+" |"));
+    P2("");
+    P2("### حسب الطابق");
+    P2("| الطابق | الوحدات | "+P.per.map(x=>x.t.name).join(" | ")+" | إنجاز الطابق |");
+    P2("|"+" --- |".repeat(3+P.per.length));
+    floorsOf(b).forEach(f=>{ const F=floorProg(b,P,f); P2(`| ${fLabel(f)} | ${F.us.length} | `+F.per.map(p=>tx(pctTxt(p))).join(" | ")+` | ${tx(pctTxt(F.tot))} |`); });
+    P2(`| البناية كاملة | ${units.length} | `+P.per.map(x=>tx(pctTxt(x.pct))).join(" | ")+` | ${tx(pctTxt(P.total))} |`);
+    P2("");
+    P2("### تفاصيل الوحدات (نسبة كل صنف ثم حالة المراحل: ✓ منتهية، ✗ غير منتهية، أو الكمية المنفذة)");
+    floorsOf(b).forEach(f=>{ P2(`#### ${fLabel(f)}`);
+      units.filter(u=>u.f===f).forEach(u=>{ const k=uKey(b,u.f,u.x), parts=[];
+        trs.forEach(t=>{ const st=stagesFor(t,utype(u.f,u.x)); if(!st.length) return;
+          parts.push(`${t.name} ${tx(pctTxt(unitPct(P.dm,b,u,t)))} [`+st.map(s=>{ const fr=stFrac(P.dm,k,s); return s.name+" "+(fr>=1?"✓":+s.q>0&&fr>0?stStatus(P.dm,k,s):"✗"); }).join("، ")+"]"); });
+        const ns=Object.values(S.notes).filter(n=>n.b===b.id&&n.f===f.id&&(u.x?n.x===u.x.id:!n.x)&&n.st!=="acc").length;
+        P2(`- ${uName(u.x)}: `+(parts.join(" ؛ ")||"—")+(ns?` ؛ ملاحظات غير مستلمة: ${ns}`:"")); }); });
+    P2("");
+  });
+  const ents=Object.values(S.entries).filter(e=>(!bid||e.b===bid)&&e.date>=since).sort((a,c)=>a.date<c.date?-1:a.date>c.date?1:(a.t||0)-(c.t||0));
+  P2(`## الكشوفات اليومية (آخر ${days||30} يوماً: من ${dmy(since)} إلى ${dmy(today())})`);
+  if(!ents.length) P2("(لا توجد أعمال مسجلة في هذه الفترة)");
+  else { P2("| التاريخ | البناية | الطابق | الوحدة | الصنف · المرحلة | انتهاء المرحلة | الكمية الكلية م² | وصف العمل |"); P2("|"+" --- |".repeat(8));
+    ents.forEach(e=>{ const n=+e.qty>0?Math.max(1,entUnits(e).length):0;
+      P2(`| ${dmy(e.date)} | ${bName(e.b)} | ${entFloorText(e)} | ${entFlatText(e)||"عام"} | ${stageLabel({tr:e.tr,st:e.st})||"—"} | ${e.dn&&e.st?"نعم":"—"} | ${n?fmtQ(e.qty*n):"—"} | ${(e.work||"").replace(/\|/g,"/").replace(/\n/g," ")} |`); }); }
+  P2("");
+  const ns=Object.values(S.notes).filter(n=>!bid||n.b===bid).sort((a,c)=>a.date<c.date?-1:1);
+  P2("## ملاحظات الاستلام");
+  if(!ns.length) P2("(لا توجد ملاحظات)");
+  else { P2("| التاريخ | المكان | المهندس | الصنف | الملاحظة | الحالة | تاريخ الإصلاح | الإصلاح | تاريخ الاستلام |"); P2("|"+" --- |".repeat(9));
+    ns.forEach(n=>{ const t=trById(n.tr); P2(`| ${dmy(n.date)} | ${notePlace(n)} | ${n.eng||"—"} | ${t?t.name:"—"} | ${n.text.replace(/\|/g,"/").replace(/\n/g," ")} | ${NST[n.st][0]} | ${n.fixDate?dmy(n.fixDate):"—"} | ${(n.fixText||"—").replace(/\|/g,"/")} | ${n.accDate?dmy(n.accDate):"—"} |`); }); }
+  P2("");
+  P2("## السؤال (تذكير)");
+  P2(q);
+  return L.join("\n");
+}
+async function copyText(t){
+  try{ await navigator.clipboard.writeText(t); return true; }catch(e){}
+  try{ const a=document.createElement("textarea"); a.value=t; a.style.cssText="position:fixed;opacity:0"; document.body.appendChild(a); a.select(); const ok=document.execCommand("copy"); a.remove(); return ok; }catch(e){ return false; }
+}
+function renderAI(){
+  const box=$("aiBox"); if(!box) return;
+  box.innerHTML=`<div class="card"><h2>🤖 اسأل Claude</h2>
+    <div class="muted" style="line-height:1.7;margin-bottom:8px">اكتب سؤالك، ثم اضغط «إرسال إلى Claude» واختر تطبيق Claude من قائمة المشاركة، ثم اضغط إرسال هناك. يُرفق ملف فيه سؤالك وبيانات المشروع محسوبةً من التطبيق.</div>
+    <textarea id="aiQ" placeholder="مثال: أريد نسب إنجاز الكهرباء لبناية D1 حسب الطوابق جاهزة للطباعة">${esc(aiQ)}</textarea>
+    <div class="sugg" id="aiS">${AI_SUGG.map(s=>`<button title="${esc(s)}">${esc(s)}</button>`).join("")}</div>
+    <div class="rform" style="margin-top:10px">
+      <div><label>البناية</label><select id="aiB"><option value="">جميع البنايات</option>${S.buildings.map(b=>`<option value="${esc(b.id)}" ${b.id===aiB?"selected":""}>${esc(b.name)}</option>`).join("")}</select></div>
+      <div><label>الكشوفات اليومية المرفقة</label><select id="aiD">${[[7,"آخر أسبوع"],[30,"آخر 30 يوماً"],[90,"آخر 3 أشهر"],[3650,"جميع الأيام"]].map(([v,t])=>`<option value="${v}" ${+aiD===v?"selected":""}>${t}</option>`).join("")}</select></div>
+    </div>
+    <div class="err" id="aiE"></div>
+    <div class="actions"><button class="btn ok" id="aiGo">🤖 إرسال إلى Claude</button></div>
+    <div class="muted" style="font-size:12px;margin-top:6px">يجب أن يكون تطبيق Claude مثبتاً على الهاتف. يُنسخ السؤال أيضاً إلى الحافظة لإمكانية لصقه.</div></div>`;
+  $("aiQ").oninput=()=>aiQ=$("aiQ").value;
+  $("aiS").querySelectorAll("button").forEach(x=>x.onclick=()=>{ aiQ=x.title; $("aiQ").value=aiQ; });
+  $("aiB").onchange=()=>aiB=$("aiB").value;
+  $("aiD").onchange=()=>aiD=$("aiD").value;
+  $("aiGo").onclick=async()=>{
+    const q=$("aiQ").value.trim(); if(!q){ $("aiE").textContent="يُرجى كتابة السؤال"; return; } $("aiE").textContent="";
+    const txt=aiPack(q,aiB,+aiD), name=`claude-${aiB?bName(aiB).replace(/[^\w\-]/g,""):"all"}-${today()}.txt`;
+    const copied=await copyText(q+"\n(البيانات في الملف المرفق)");
+    await shareBlob(()=>b64utf8(txt), ()=>new Blob([txt],{type:"text/plain"}), name, "text/plain");
+    toast(copied?"تم نسخ السؤال — اختر Claude ثم اضغط إرسال":"اختر Claude ثم اضغط إرسال");
+  };
+}
+let aiQ="", aiB="", aiD=30;
+
 /* ---------- تبويبات ---------- */
 let tab="day";
 document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>{
@@ -804,7 +910,7 @@ document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>{
   ["day","progress","reports","notes","settings"].forEach(t=>$("tab-"+t).classList.toggle("hidden",t!==tab));
   $("fabAdd").classList.toggle("hidden",tab!=="day"&&tab!=="notes");
   $("fabAdd").textContent=tab==="notes"?"＋ ملاحظة":"＋ إضافة عمل";
-  if(tab==="reports") renderReport();
+  if(tab==="reports"){ renderReport(); renderAI(); }
   if(tab==="progress"){ progT=null; progU=null; renderProgress(); }
   if(tab==="settings") renderSettings();
   if(tab==="notes") renderNotes();

@@ -115,6 +115,10 @@
   .nb.r{background:var(--bad)} .nb.y{background:#d4a017;left:16px}
   .note{cursor:pointer;border-inline-start:5px solid #ccc}
   .note.st-open{border-inline-start-color:var(--bad)} .note.st-fixed{border-inline-start-color:#d4a017} .note.st-acc{border-inline-start-color:var(--ok)}
+  .upg{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:8px}
+  .upg label{display:block;font-size:13px;font-weight:600}
+  .upg input{width:100%;margin-top:3px;padding:9px 6px;border:1px solid #cfd4dc;border-radius:8px;text-align:center}
+  .upg input::placeholder{color:#b0b6bf}
   .fin3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:10px}
   .fin3 div{background:#f3f5f9;border-radius:9px;padding:7px 4px;text-align:center}
   .fin3 span{display:block;font-size:11px;color:var(--muted)} .fin3 b{font-size:14px}
@@ -325,7 +329,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.5";
+const APP_VERSION = "3.6";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -934,15 +938,50 @@ function finCalc(b){
 const diffTag = x => { if(!x.total) return x.dist?`<span class="pc part">لم يُحدد المبلغ الكلي</span>`:`<span class="pc zero">لا توجد أسعار</span>`;
   const d=x.dist-x.total; return Math.abs(d)<1?`<span class="pc full">التوزيع مطابق</span>`:`<span class="pc part">التوزيع ${d>0?"زائد":"ناقص"} ${money(Math.abs(d))}</span>`; };
 
-let finB=null, finT=null;
+let finB=null, finT=null, finEdit=null;
+/* محرر سعر كل وحدة: كل الطوابق ووحداتها بخانات، الفارغ = السعر الافتراضي للنوع */
+function unitPriceEditor(box,b,t){
+  const pr=prOf(b,t), fs=floorsOf(b);
+  const units=unitsOf(b).filter(u=>stagesFor(t,utype(u.f,u.x)).length);
+  const val=u=>{ const o=S.uprice[upKey(b,u,t)]; return o!=null?+o:null; };
+  box.insertAdjacentHTML("beforeend",`<div class="card"><div class="row" style="justify-content:space-between"><button class="btn sec sm" id="ueBack">→ رجوع</button><b><bdi>${esc(b.name)}</bdi> · سعر كل وحدة — ${esc(t.name)}</b></div>
+    <div class="muted" style="margin-top:8px;line-height:1.7">اكتب سعر كل وحدة بالدينار. الخانة الفارغة تأخذ السعر الافتراضي لنوعها (يظهر رمادياً). الوحدات التي ليس لها مراحل في هذا الصنف لا تظهر.</div>
+    <div class="preview" id="ueSum" style="margin-top:8px"></div>
+    <div class="actions"><button class="btn ok" id="ueSave">حفظ الأسعار</button></div></div>`+
+    fs.slice().reverse().map(f=>{ const us=units.filter(u=>u.f===f); if(!us.length) return "";
+      return `<div class="card"><div class="pgh"><b>${esc(fLabel(f))}</b><span class="muted" data-fs="${f.id}"></span></div>
+        <div class="upg">${us.map(u=>{ const d=+(pr.ty[utype(u.f,u.x)]||0), v=val(u);
+          return `<label><span>${esc(u.x?uName(u.x):"الطابق")}</span><input type="text" inputmode="numeric" data-k="${upKey(b,u,t)}" data-f="${f.id}" data-d="${d}" value="${v!=null?money(v):""}" placeholder="${d?money(d):"0"}"></label>`; }).join("")}</div>
+        ${f.k==="num"?`<div class="row" style="margin-top:8px"><span class="muted" style="font-size:12px">نسخ أسعار هذا الطابق إلى الطوابق من</span><input type="text" inputmode="numeric" class="w" data-cf="${f.id}" style="width:48px;text-align:center"><span class="muted" style="font-size:12px">إلى</span><input type="text" inputmode="numeric" class="w" data-ct="${f.id}" style="width:48px;text-align:center"><button class="btn sec sm" data-cp="${f.id}">نسخ</button></div>`:""}</div>`; }).join(""));
+  const sum=()=>{ let tot=0; const per={};
+    box.querySelectorAll("[data-k]").forEach(el=>{ const v=el.value.trim()?pMoney(el.value):null, x=v!=null?v:+el.dataset.d; tot+=x||0; per[el.dataset.f]=(per[el.dataset.f]||0)+(x||0); });
+    box.querySelectorAll("[data-fs]").forEach(el=>el.textContent=money(per[el.dataset.fs]||0));
+    const total=+pr.total||0, d=tot-total;
+    $("ueSum").innerHTML=`مجموع أسعار الوحدات: <b>${money(tot)}</b>${total?`<br>المبلغ الكلي: ${money(total)} — ${Math.abs(d)<1?"✓ مطابق":`${d>0?"زائد":"ناقص"} <b>${money(Math.abs(d))}</b>`}`:""}`; };
+  box.querySelectorAll("[data-k]").forEach(el=>el.addEventListener("input",sum)); sum();
+  box.querySelectorAll("[data-cp]").forEach(btn=>btn.onclick=()=>{ const fid=btn.dataset.cp, f=flById(b,fid),
+      a=parseInt(nd(box.querySelector(`[data-cf="${fid}"]`).value)), z=parseInt(nd(box.querySelector(`[data-ct="${fid}"]`).value))||a;
+    if(!(a>=1)||!(z>=a)){ toast("يُرجى كتابة أرقام الطوابق"); return; }
+    const src={}; box.querySelectorAll(`[data-k][data-f="${fid}"]`).forEach(el=>{ const nm=el.closest("label").querySelector("span").textContent; src[nm]=el.value; });
+    let n=0; b.floors.filter(ff=>ff!==f&&ff.k==="num"&&ff.r>=a&&ff.r<=z).forEach(ff=>box.querySelectorAll(`[data-k][data-f="${ff.id}"]`).forEach(el=>{ const nm=el.closest("label").querySelector("span").textContent; if(nm in src){ el.value=src[nm]; n++; } }));
+    sum(); toast(n?`تم نسخ ${n} سعر — اضغط «حفظ الأسعار»`:"لا توجد وحدات مطابقة"); });
+  $("ueBack").onclick=()=>{ finEdit=null; renderFin(); };
+  $("ueSave").onclick=()=>{ let bad=false;
+    box.querySelectorAll("[data-k]").forEach(el=>{ const raw=el.value.trim(); if(!raw){ delete S.uprice[el.dataset.k]; return; }
+      const v=pMoney(raw); if(v==null){ bad=true; el.style.borderColor="var(--bad)"; return; }
+      if(Math.abs(v-(+el.dataset.d))<0.5) delete S.uprice[el.dataset.k]; else S.uprice[el.dataset.k]=v; });
+    if(bad){ toast("يوجد سعر غير صحيح"); return; }
+    save(); toast("تم حفظ الأسعار ✓"); finEdit=null; renderFin(); };
+}
 function renderFin(){
   const box=$("finBox"), vis=S.buildings.filter(b=>!b.hidden);
   if(!vis.some(b=>b.id===finB)) finB=vis[0]&&vis[0].id;
   const b=bById(finB);
   let h=`<div class="card"><div class="chips" id="fnB">${vis.map(x=>`<button data-id="${esc(x.id)}" class="${x.id===finB?"on":""}">${esc(x.name)}</button>`).join("")}</div></div>`;
-  const hook=()=>box.querySelectorAll("#fnB button").forEach(el=>el.onclick=()=>{ finB=el.dataset.id; finT=null; renderFin(); });
+  const hook=()=>box.querySelectorAll("#fnB button").forEach(el=>el.onclick=()=>{ finB=el.dataset.id; finT=null; finEdit=null; renderFin(); });
   if(!b){ box.innerHTML=h+`<div class="card empty">لا توجد بنايات</div>`; return; }
   if(!unitsOf(b).length||!S.trades.some(t=>trWeight(t)>0)){ box.innerHTML=h+`<div class="card empty">يُرجى تسجيل طوابق البناية ووحداتها والأصناف ومراحلها أولاً.</div>`; hook(); return; }
+  if(finEdit&&trById(finEdit)){ box.innerHTML=h; hook(); unitPriceEditor(box,b,trById(finEdit)); return; }
   const F=finCalc(b), x=finT&&F.per.find(y=>y.t.id===finT);
   if(!x){
     h+=`<div class="card"><div class="pgh"><b>بناية <bdi>${esc(b.name)}</bdi> — الإنجاز المالي</b><b class="big"><bdi>${pctTxt(F.pct)}</bdi></b></div>${bar(F.pct)}
@@ -952,9 +991,11 @@ function renderFin(){
       F.per.map(y=>`<div class="card"><div class="pgh tcard" data-t="${y.t.id}"><b>${esc(y.t.name)}</b><b><bdi>${pctTxt(y.pct)}</bdi></b></div>${bar(y.pct)}
         <div class="fin3"><div><span>المبلغ الكلي</span><b>${money(y.total||y.dist)}</b></div><div><span>المنجز</span><b class="full">${money(y.earned)}</b></div><div><span>المتبقي</span><b>${money(y.rem)}</b></div></div>
         <div style="margin-top:6px">${diffTag(y)}${y.warn?` <span class="pc part">${y.warn} وحدة لها سعر بلا مراحل</span>`:""}</div>
-        <div class="actions" style="margin-top:8px"><button class="btn sec sm" data-ed="${y.t.id}">💲 الأسعار</button><button class="btn sec sm" data-dt="${y.t.id}">التفاصيل حسب الطابق</button></div></div>`).join("");
+        <div class="actions" style="margin-top:8px"><button class="btn sec sm" data-ed="${y.t.id}">💲 الأسعار</button><button class="btn sec sm" data-dt="${y.t.id}">التفاصيل حسب الطابق</button></div>
+        <div class="actions"><button class="btn sec sm" data-ue="${y.t.id}">✏️ سعر كل وحدة</button></div></div>`).join("");
     box.innerHTML=h; hook();
     box.querySelectorAll("[data-ed]").forEach(el=>el.onclick=()=>priceModal(b,trById(el.dataset.ed)));
+    box.querySelectorAll("[data-ue]").forEach(el=>el.onclick=()=>{ finEdit=el.dataset.ue; renderFin(); window.scrollTo(0,0); });
     box.querySelectorAll("[data-dt],.tcard").forEach(el=>el.onclick=()=>{ finT=el.dataset.dt||el.dataset.t; renderFin(); window.scrollTo(0,0); });
     $("fnPv").onclick=()=>openPreview(finRep(b,F),finName(b));
     $("fnSh").onclick=()=>sharePdf(null,finName(b),finRep(b,F));
@@ -1035,7 +1076,7 @@ document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>{
   if(tab==="progress"){ progT=null; progU=null; renderProgress(); }
   if(tab==="settings") renderSettings();
   if(tab==="notes") renderNotes();
-  if(tab==="finance"){ finT=null; renderFin(); }
+  if(tab==="finance"){ finT=null; finEdit=null; renderFin(); }
   window.scrollTo(0,0);
 });
 
@@ -1601,6 +1642,10 @@ function tradeModal(t,ty){
     <div class="row" style="margin-top:8px"><input type="text" id="tmAN" class="grow" placeholder="مرحلة جديدة لـ${ftName(ty)}"><input type="text" id="tmAW" class="w" inputmode="decimal" placeholder="وزن"><input type="text" id="tmAQ" class="w q" inputmode="decimal" placeholder="م²"><button class="btn ok sm" id="tmA">+</button></div>
     <div class="muted" style="margin-top:6px;line-height:1.6">خانة <b>م²</b> اختيارية: إذا كانت المرحلة تُقاس بالمتر المربع فاكتب كميتها الكلية في الوحدة (مثلاً: لياسة 120)، ثم تُسجَّل الكمية المنفذة في الكشف اليومي وتُحتسب النسبة تدريجياً. إذا تُركت فارغة تُعدّ المرحلة منتهية دفعة واحدة.</div>
     ${ty!=="std"&&!L.length&&t.stages.length?`<button class="btn sec sm" id="tmCp" style="margin-top:8px">📑 نسخ مراحل الشقق إلى هنا وتعديلها</button>`:""}
+    <div class="sect">💰 سعر الوحدة — ${ftName(ty)} <small>لكل بناية سعرها (دينار). يُقسَّم السعر على المراحل حسب أوزانها.${L.length?"":" يجب إضافة مراحل لهذا النوع حتى يُحتسب المبلغ المنجز."}</small></div>
+    ${S.buildings.filter(b=>!b.hidden).map(b=>{ const v=(prOf(b,t).ty||{})[ty], n=unitsOf(b).filter(u=>utype(u.f,u.x)===ty).length;
+      return `<div class="sw"><span class="nm">بناية <bdi>${esc(b.name)}</bdi> <small class="muted">(${n} وحدة)</small></span><input type="text" class="w" style="width:130px" inputmode="numeric" data-bp="${esc(b.id)}" value="${v?money(v):""}" placeholder="0"></div>`; }).join("")}
+    <div class="muted" id="tmStV" style="margin-top:4px"></div>
     <div class="err" id="tmE"></div>
     <div class="actions"><button class="btn ok" id="tmSave">حفظ التعديلات</button><button class="btn sec" id="tmX">إغلاق</button></div>
     <div class="actions"><button class="btn bad" id="tmD">حذف الصنف</button></div>`);
@@ -1608,7 +1653,13 @@ function tradeModal(t,ty){
     document.querySelectorAll("#tmS [data-n]").forEach(el=>{ const i=+el.dataset.n, nm=el.value.trim(), w=parseFloat(nd(document.querySelector(`#tmS [data-w="${i}"]`).value));
       const q=parseFloat(nd(document.querySelector(`#tmS [data-q="${i}"]`).value));
       if(!nm||!(w>=0)) ok=false; else { L[i].name=nm; L[i].w=w; if(q>0) L[i].q=q; else delete L[i].q; } });
+    document.querySelectorAll("[data-bp]").forEach(el=>{ const v=pMoney(el.value), bid=el.dataset.bp;
+      S.prices[bid]=S.prices[bid]||{}; const pr=S.prices[bid][t.id]=S.prices[bid][t.id]||{total:0,ty:{}}; pr.ty=pr.ty||{};
+      if(v) pr.ty[ty]=v; else delete pr.ty[ty]; });
     return ok; };
+  const stV=()=>{ const el=document.querySelector("[data-bp]"), v=el&&pMoney(el.value), W2=wOf(L); if(!$("tmStV")) return;
+    $("tmStV").innerHTML=v&&W2?`قيمة المراحل في وحدة ${esc(bName(el.dataset.bp))}: `+L.map(st=>`${esc(st.name)} ${money(v*(+st.w||0)/W2)}`).join(" · "):""; };
+  document.querySelectorAll("[data-bp]").forEach(el=>el.addEventListener("input",stV)); stV();
   const done=(nty)=>{ save(); renderTrades(); tradeModal(t,nty||ty); };
   document.querySelectorAll(".seg4 button").forEach(el=>el.onclick=()=>{ if(!collect()){ $("tmE").textContent="يجب أن يكون لكل مرحلة اسم ووزن (رقم)"; return; } done(el.dataset.ty); });
   $("tmX").onclick=()=>{ if(collect()) save(); renderTrades(); closeModal(); };

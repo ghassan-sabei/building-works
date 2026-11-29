@@ -315,7 +315,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.0";
+const APP_VERSION = "3.1";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -345,7 +345,7 @@ function load(){
   S.lastBackup = S.lastBackup||0;
   S.trades = Array.isArray(S.trades) ? S.trades : [];
   S.trades.forEach(t=>{ if(!Array.isArray(t.stages)) t.stages=[]; t.sets=t.sets&&typeof t.sets==="object"?t.sets:{};
-    ["cor","sh","bas","vil","roof"].forEach(k=>{ if(!Array.isArray(t.sets[k])) t.sets[k]=[]; }); });
+    ["cor","sh","st","bas","vil","roof"].forEach(k=>{ if(!Array.isArray(t.sets[k])) t.sets[k]=[]; }); });
   S.manual = S.manual && typeof S.manual==="object" ? S.manual : {};
   S.notes = S.notes && typeof S.notes==="object" ? S.notes : {};
   S.buildings.forEach(b=>{ if(!Array.isArray(b.floors)) b.floors=[]; b.floors.forEach(f=>{ if(!Array.isArray(f.flats)) f.flats=[]; }); });
@@ -483,17 +483,20 @@ function stageTag(e){ const l=stageLabel(e); return (l?`<span class="tag2 ${e.dn
 const trById = id => S.trades.find(t=>t.id===id);
 /* لكل صنف مراحل حسب نوع الطابق: الشقق والأرضي (stages) / السرداب / فيلا السطح / السطح (sets)
    نوع بدون مراحل = الصنف ما بينحسب فيه */
-const FTYPES=[["std","الشقق والأرضي"],["cor","الممر"],["sh","المنور"],["bas","السرداب"],["vil","فيلا السطح"],["roof","السطح"]];
-const CNT={std:"الشقق",cor:"الممرات",sh:"المناور",bas:"السرداب",vil:"الفيلات",roof:"السطح"};
+const FTYPES=[["std","الشقق والأرضي"],["cor","الممر"],["sh","المنور"],["st","الدرج"],["bas","السرداب"],["vil","فيلا السطح"],["roof","السطح"]];
+const CNT={std:"الشقق",cor:"الممرات",sh:"المناور",st:"الأدراج",bas:"السرداب",vil:"الفيلات",roof:"السطح"};
 const ftName = ty => (FTYPES.find(x=>x[0]===ty)||[,""])[1];
 const ftype = f => f&&(f.k==="bas"||f.k==="vil"||f.k==="roof") ? f.k : "std";
 // الممر: وحدة بالطابق إلها مراحل الممر (بيتعرّف من اسمه "ممر" أو من الإعدادات)
-const isCor = x => !!x && (x.k==="cor" || (x.k!=="flat" && x.k!=="sh" && /ممر/.test(x.name)));
+const isCor = x => !!x && (x.k==="cor" || (x.k!=="flat" && x.k!=="sh" && x.k!=="st" && /ممر/.test(x.name)));
+// الدرج: وحدة بكل طابق من السرداب للسطح (قلبة بين طابقين)؛ ما بتدخل بالشغل "العام للطابق"
+const isSt = x => !!x && (x.k==="st" || (x.k!=="flat" && x.k!=="cor" && x.k!=="sh" && /^درج/.test(x.name)));
 // المنور (الشفت): وحدة لكل شقة بالطابق إلها مراحل المنور؛ of = الشقة التابع لها
-const isSh = x => !!x && (x.k==="sh" || (x.k!=="flat" && x.k!=="cor" && /منور|شفت/.test(x.name)));
-const isAux = x => isCor(x)||isSh(x);
-const utype = (f,x) => isSh(x) ? "sh" : isCor(x) ? "cor" : ftype(f);
-const flLbl = t => /^(ممر|منور|شفت)/.test(t)||/ط.+:/.test(t) ? t : "شقة "+t;
+const isSh = x => !!x && (x.k==="sh" || (x.k!=="flat" && x.k!=="cor" && x.k!=="st" && /منور|شفت/.test(x.name)));
+const isAux = x => isCor(x)||isSh(x)||isSt(x);
+const utype = (f,x) => isSt(x) ? "st" : isSh(x) ? "sh" : isCor(x) ? "cor" : ftype(f);
+const mainFlats = f => f.flats.filter(x=>!isSt(x)); // وحدات الطابق بدون الأدراج
+const flLbl = t => /^(ممر|منور|شفت|درج)/.test(t)||/ط.+:/.test(t) ? t : "شقة "+t;
 const uName = x => x ? (isAux(x) ? x.name : "شقة "+x.name) : "الطابق";
 const shaftOf = (f,x) => x&&!isAux(x) ? f.flats.find(y=>isSh(y)&&(y.of===x.id||(!y.of&&y.name.replace(/^(منور|شفت)\s*/,"")===x.name))) : null;
 const stagesFor = (t,ty) => ty==="std" ? t.stages : ((t.sets||{})[ty]||[]);
@@ -502,7 +505,9 @@ const stById = (t,id) => t&&allStages(t).find(s=>s.id===id);
 const wOf = a => a.reduce((x,s)=>x+(+s.w||0),0);
 const trWeight = t => wOf(allStages(t));
 function unitsOf(b){ const out=[];
-  floorsOf(b).forEach(f=>{ const fl=flatsOf(f); if(fl.length) fl.forEach(x=>out.push({f,x})); else out.push({f,x:null}); });
+  floorsOf(b).forEach(f=>{ const fl=flatsOf(f), m=fl.filter(x=>!isSt(x));
+    if(m.length) m.forEach(x=>out.push({f,x})); else out.push({f,x:null});
+    fl.filter(isSt).forEach(x=>out.push({f,x})); });
   return out; }
 const uKey = (b,f,x) => b.id+"|"+f.id+"|"+(x?x.id:"");
 function entUnits(e){ // الوحدات اللي بيغطيها الشغل
@@ -510,7 +515,7 @@ function entUnits(e){ // الوحدات اللي بيغطيها الشغل
   const ids=entFts(e), out=[];
   fs.forEach(f=>{ const sel=f.flats.filter(x=>ids.includes(x.id));
     if(sel.length) sel.forEach(x=>out.push({f,x}));
-    else if(f.flats.length) f.flats.forEach(x=>out.push({f,x})); else out.push({f,x:null}); });
+    else { const m=mainFlats(f); if(m.length) m.forEach(x=>out.push({f,x})); else out.push({f,x:null}); } });
   return out;
 }
 function doneMap(b){ // key|stage → {date, eid} أو {manual}
@@ -877,7 +882,7 @@ function openEntry(e){
     if(!S.trades.length){ box.innerHTML=""; return; }
     const t=trById(trsel);
     const bb=bById(bsel), tys=hasFloors()&&fsel.length ? [...new Set(fsel.flatMap(id=>{ const f=flById(bb,id);
-        if(!f.flats.length) return [ftype(f)]; const sel=f.flats.filter(x=>ftsel.includes(x.id)); return (sel.length?sel:f.flats).map(x=>utype(f,x)); }))]
+        const sel=f.flats.filter(x=>ftsel.includes(x.id)), m=mainFlats(f); return sel.length?sel.map(x=>utype(f,x)):m.length?m.map(x=>utype(f,x)):[ftype(f)]; }))]
         .sort((a,c)=>FTYPES.findIndex(z=>z[0]===a)-FTYPES.findIndex(z=>z[0]===c)) : ["std"];
     const avail=t?tys.flatMap(ty=>stagesFor(t,ty).map(st=>({ty,st}))):[];
     if(!avail.some(a=>a.st.id===stsel)) stsel="";
@@ -914,7 +919,7 @@ function openEntry(e){
     box.innerHTML=`<div class="field"><label>الطابق <small>(يمكن اختيار أكثر من طابق)</small></label>
         <div class="chips" id="eFl">${fs.map(f=>`<button data-id="${f.id}" class="${fsel.includes(f.id)?"on":""}">${esc(fShort(f))}</button>`).join("")}</div></div>`+
       selF.map(f=>{ const fl=flatsOf(f), any=fl.some(x=>ftsel.includes(x.id));
-        return fl.length?`<div class="field"><label>شقق ${esc(fLabel(f))} <small>(يمكن اختيار أكثر من شقة)</small></label><div class="chips eFt"><button data-f="${f.id}" data-t="" class="${any?"":"on"}">عام للطابق</button>${fl.map(x=>`<button data-f="${f.id}" data-t="${x.id}" class="${ftsel.includes(x.id)?"on":""}">${esc(x.name)}</button>`).join("")}</div></div>`
+        return fl.length?`<div class="field"><label>وحدات ${esc(fLabel(f))} <small>(يمكن اختيار أكثر من وحدة)</small></label><div class="chips eFt"><button data-f="${f.id}" data-t="" class="${any?"":"on"}">عام للطابق</button>${fl.map(x=>`<button data-f="${f.id}" data-t="${x.id}" class="${ftsel.includes(x.id)?"on":""}">${esc(x.name)}</button>`).join("")}</div></div>`
           :`<div class="muted" style="margin:-4px 0 12px">${esc(fLabel(f))}: لا توجد شقق مسجلة.</div>`; }).join("");
     box.querySelectorAll("#eFl button").forEach(x=>x.onclick=()=>{ const id=x.dataset.id; fsel=fsel.includes(id)?fsel.filter(y=>y!==id):fsel.concat(id); place(); stagePlace(); prev(); });
     box.querySelectorAll(".eFt button").forEach(x=>x.onclick=()=>{ const t=x.dataset.t, f=flById(b,x.dataset.f);
@@ -1211,6 +1216,7 @@ function bldModal(b){
       <button class="btn sec sm" id="aR" ${hasR?"disabled":""}>+ السطح</button>
       <button class="btn sec sm" id="aCor" style="grid-column:1/-1">+ ممر لجميع الطوابق التي تحتوي على شقق</button>
       <button class="btn sec sm" id="aSh" style="grid-column:1/-1">+ منور لكل شقة في جميع الطوابق</button>
+      <div class="row" style="grid-column:1/-1"><span class="muted">عدد الأدراج</span><input type="text" id="aStN" inputmode="numeric" value="${Math.max(2,...b.floors.map(f=>f.flats.filter(isSt).length))}" style="width:56px;text-align:center"><button class="btn sec sm grow" id="aSt">+ أدراج لجميع الطوابق (من السرداب إلى السطح)</button></div>
     </div>
     <div class="row" style="margin-top:10px"><span class="muted">الطوابق من</span><input type="text" id="aF" inputmode="numeric" value="${nextN}" style="width:64px;text-align:center"><span class="muted">إلى</span><input type="text" id="aT" inputmode="numeric" placeholder="20" style="width:64px;text-align:center"><button class="btn ok sm" id="aN">+ إضافة</button></div>
     <div class="row" style="margin-top:10px"><input type="text" id="aC" class="grow" placeholder="اسم آخر، مثلاً: ميزانين"><button class="btn sec sm" id="aCA">+ إضافة</button></div>
@@ -1229,7 +1235,11 @@ function bldModal(b){
   $("aR").onclick=()=>{ add("",11000,"roof"); again(); };
   $("aSh").onclick=()=>{ let n=0; b.floors.forEach(f=>f.flats.filter(x=>!isAux(x)).forEach(x=>{ if(!shaftOf(f,x)){ f.flats.push({id:"x"+uid(),name:"منور "+x.name,k:"sh",of:x.id}); n++; } }));
     if(!n){ $("aE").textContent="جميع الشقق لديها منور"; return; } again(); toast(`تمت إضافة ${n} منور ✓`); };
-  $("aCor").onclick=()=>{ let n=0; b.floors.forEach(f=>{ if(f.flats.length&&!f.flats.some(isCor)){ f.flats.push({id:"x"+uid(),name:"ممر",k:"cor"}); n++; } });
+  $("aSt").onclick=()=>{ const k=parseInt(nd($("aStN").value)); if(!(k>=1&&k<=10)){ $("aE").textContent="يُرجى كتابة عدد الأدراج (1 إلى 10)"; return; }
+    if(!b.floors.length){ $("aE").textContent="يُرجى إضافة الطوابق أولاً"; return; }
+    let n=0; b.floors.forEach(f=>{ for(let i=1;i<=k;i++){ const nm="درج "+i; if(!f.flats.some(x=>isSt(x)&&x.name===nm)){ f.flats.push({id:"x"+uid(),name:nm,k:"st"}); n++; } } });
+    if(!n){ $("aE").textContent="الأدراج موجودة مسبقاً في جميع الطوابق"; return; } again(); toast(`تمت إضافة ${n} درج ✓`); };
+  $("aCor").onclick=()=>{ let n=0; b.floors.forEach(f=>{ if(f.flats.some(x=>!isAux(x))&&!f.flats.some(isCor)){ f.flats.push({id:"x"+uid(),name:"ممر",k:"cor"}); n++; } });
     if(!n){ $("aE").textContent="جميع الطوابق التي تحتوي على شقق لديها ممر"; return; } again(); toast(`تمت إضافة ممر إلى ${n} طابق ✓`); };
   $("aN").onclick=()=>{ const a=parseInt(nd($("aF").value)), z=nd($("aT").value).trim()?parseInt(nd($("aT").value)):a;
     if(!(a>=1)||!(z>=a)){ $("aE").textContent="يُرجى كتابة أرقام طوابق صحيحة، مثلاً من 1 إلى 20"; return; }
@@ -1279,7 +1289,7 @@ function flatModal(b,f,x){
   const used=flatUses(b,f,x);
   modal(`<h3>${esc(uName(x))} · ${esc(fLabel(f))}</h3>
     <div class="row"><input type="text" id="ftN" class="grow" value="${esc(x.name)}"></div>
-    <div class="field" style="margin-top:10px"><label>نوع الوحدة</label><div class="chips" id="ftK">${[["flat","شقة"],["cor","ممر"],["sh","منور"]].map(([k,nm])=>`<button data-k="${k}" class="${(isSh(x)?"sh":isCor(x)?"cor":"flat")===k?"on":""}">${nm}</button>`).join("")}</div>
+    <div class="field" style="margin-top:10px"><label>نوع الوحدة</label><div class="chips" id="ftK">${[["flat","شقة"],["cor","ممر"],["sh","منور"],["st","درج"]].map(([k,nm])=>`<button data-k="${k}" class="${(isSt(x)?"st":isSh(x)?"sh":isCor(x)?"cor":"flat")===k?"on":""}">${nm}</button>`).join("")}</div>
       <div class="muted" style="margin-top:4px">الممر والمنور تُطبَّق عليهما مراحلهما وأوزانهما الخاصة.</div></div>
     ${used?`<div class="muted" style="margin-top:8px">يوجد ${used} عمل مسجل على هذه الشقة. تعديل الرقم يُطبَّق عليها، ولا يمكن الحذف.</div>`:""}
     <div class="err" id="ftE"></div>
@@ -1356,7 +1366,7 @@ function tradeModal(t,ty){
 }
 $("tAdd").onclick=()=>{ const nm=$("tNew").value.trim(); if(!nm) return;
   if(S.trades.some(t=>t.name===nm)){ toast("الصنف موجود مسبقاً"); return; }
-  const t={id:"t"+uid(),name:nm,stages:[],sets:{cor:[],sh:[],bas:[],vil:[],roof:[]}}; S.trades.push(t); save(); $("tNew").value=""; renderTrades(); tradeModal(t); };
+  const t={id:"t"+uid(),name:nm,stages:[],sets:{cor:[],sh:[],st:[],bas:[],vil:[],roof:[]}}; S.trades.push(t); save(); $("tNew").value=""; renderTrades(); tradeModal(t); };
 
 /* نسخة احتياطية */
 function backupJson(){ return JSON.stringify({app:"building-works",v:1,at:new Date().toISOString(),data:{project:S.project,buildings:S.buildings,entries:S.entries,trades:S.trades,manual:S.manual,notes:S.notes}}); }

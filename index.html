@@ -163,7 +163,8 @@
   .sw:first-child{border-top:0}
   .sw .nm{flex:1;font-weight:600}
   .swh{display:flex;gap:6px;font-size:12px;color:var(--muted);padding:0 0 2px}
-  .swh .hw{width:52px;text-align:center} .swh .hq{width:60px;text-align:center}
+  .swh .hw{width:52px;text-align:center} .swh .hq{width:60px;text-align:center} .swh .hu{width:58px;text-align:center}
+  .sw select.u,#tmAU{width:58px;padding:8px 2px;font-size:13px;flex:none}
   .sw input.w,#tmAW,#tmAQ{width:52px;text-align:center;padding:8px 2px}
   .sw input.q,#tmAQ{width:60px;background:#f6fbf8}
   .three{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -340,7 +341,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.13";
+const APP_VERSION = "3.14";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -499,7 +500,8 @@ function byBuilding(list){
 }
 const sumM = l => l.reduce((s,e)=>s+(+e.m||0),0);
 const sumW = l => l.reduce((s,e)=>s+(+e.w||0),0);
-function stageLabel(e){ const t=trById(e.tr); if(!t) return ""; const st=stById(t,e.st,e.b); return t.name+(st?" · "+st.name:"")+(+e.qty>0?` · ${fmtQ(e.qty)} م²`:""); }
+const UNITS={m2:"م²",m3:"م³",pc:"قطعة"}; const uN=s=>UNITS[(s&&s.u)||"m2"]||"م²"; const uOpt=(v)=>["m2","m3","pc"].map(k=>`<option value="${k}" ${k===(v||"m2")?"selected":""}>${UNITS[k]}</option>`).join("");
+function stageLabel(e){ const t=trById(e.tr); if(!t) return ""; const st=stById(t,e.st,e.b); return t.name+(st?" · "+st.name:"")+(+e.qty>0?` · ${fmtQ(e.qty)} ${uN(st)}`:""); }
 /* الكمية المتبقية بالمتر المربع لمرحلة على وحدات معيّنة (exclId: استثناء عمل قيد التعديل) */
 function qtyRemain(bId,units,st,exclId){
   if(!st||!(+st.q>0)) return null;
@@ -508,10 +510,10 @@ function qtyRemain(bId,units,st,exclId){
       if(!entUnits(e).some(v=>v.f.id+"|"+(v.x?v.x.id:"")===key)) return;
       if(+e.qty>0) done+=+e.qty; if(e.dn) fin=true; });
     if(Object.keys(S.manual).some(k=>k===bId+"|"+key+"|"+st.id)) fin=true;
-    return {u, done, rem:fin?0:Math.max(0,st.q-done), fin}; });
+    return {u, done, rem:fin?0:Math.max(0,st.q-done), fin, un:uN(st)}; });
 }
-function remTxt(rs){ if(!rs||!rs.length) return ""; const v=rs.map(r=>r.rem), mn=Math.min(...v), mx=Math.max(...v);
-  return mn===mx ? `المتبقي ${fmtQ(mn)} م²` : `المتبقي ${fmtQ(mn)}–${fmtQ(mx)} م²`; }
+function remTxt(rs){ if(!rs||!rs.length) return ""; const v=rs.map(r=>r.rem), mn=Math.min(...v), mx=Math.max(...v), un=rs[0].un||"م²";
+  return mn===mx ? `المتبقي ${fmtQ(mn)} ${un}` : `المتبقي ${fmtQ(mn)}–${fmtQ(mx)} ${un}`; }
 function stageTag(e){ const l=stageLabel(e), st=+e.qty>0&&stById(trById(e.tr),e.st,e.b), rt=st?remTxt(qtyRemain(e.b,entUnits(e),st)):"";
   return (l?`<span class="tag2 ${e.dn&&e.st?"dn":""}">${esc(l)}${e.dn&&e.st?" ✓ منتهية":""}</span> `:"")+(rt?`<span class="tag2" style="background:#fdf0d5;color:#8a5a06">${rt}</span> `:"")+(e.nt&&S.notes[e.nt]?`<span class="tag2" style="background:#fdecea;color:var(--bad)">إصلاح ملاحظة استلام</span>`:""); }
 
@@ -576,10 +578,10 @@ const fmtQ = n => String(Math.round(n*100)/100);
 function stFrac(dm,k,s){ const kk=k+"|"+s.id; if(dm.has(kk)) return 1; return +s.q>0 ? Math.min(1,((dm.q&&dm.q.get(kk))||0)/s.q) : 0; }
 function stStatus(dm,k,s){ const d=dm.get(k+"|"+s.id);
   if(d) return d.manual?"✓ مسجّلة يدوياً":"✓ من الكشف "+dmy(d.date);
-  if(+s.q>0){ const v=(dm.q&&dm.q.get(k+"|"+s.id))||0; return `${fmtQ(Math.min(v,s.q))} من ${fmtQ(s.q)} م²`+(v>=s.q?" ✓":""); }
+  if(+s.q>0){ const v=(dm.q&&dm.q.get(k+"|"+s.id))||0; return `${fmtQ(Math.min(v,s.q))} من ${fmtQ(s.q)} ${uN(s)}`+(v>=s.q?" ✓":""); }
   return "غير منتهية"; }
 function stageRow(dm,k,s,attr){ const d=dm.get(k+"|"+s.id), fr=stFrac(dm,k,s);
-  return `<div class="stg ${fr>=1?"on":fr>0?"half":""}"><span class="ck">${fr>=1?"✓":fr>0?Math.round(fr*100)+"":""}</span><div class="grow"><b>${esc(s.name)}</b> <small>(${+s.w||0}%${+s.q>0?` · ${fmtQ(s.q)} م²`:""})</small>
+  return `<div class="stg ${fr>=1?"on":fr>0?"half":""}"><span class="ck">${fr>=1?"✓":fr>0?Math.round(fr*100)+"":""}</span><div class="grow"><b>${esc(s.name)}</b> <small>(${+s.w||0}%${+s.q>0?` · ${fmtQ(s.q)} ${uN(s)}`:""})</small>
     <small class="d">${stStatus(dm,k,s)}</small></div>
     ${d&&!d.manual?"":`<button class="btn ${d?"sec":"ok"} sm" ${attr}="${attr==="data-mk"?k+"|":""}${s.id}">${d?"إلغاء":"✓ إنهاء"}</button>`}</div>`; }
 function unitPct(dm,b,u,t){ const st=stagesFor(t,utype(u.f,u.x),b), W=wOf(st); if(!W) return null; // null = الصنف ما إله شغل هون
@@ -861,7 +863,7 @@ function aiPack(q,bid,days){
   P2("");
   P2("## الأصناف والمراحل الافتراضية (النسبة %، والكمية بالمتر المربع إن وجدت) — البناية التي لها مراحل خاصة تُذكر في قسمها");
   S.trades.forEach(t=>{ P2(`### ${t.name}`);
-    FTYPES.forEach(([ty,nm])=>{ const st=stagesFor(t,ty); if(st.length) P2(`- ${nm}: `+st.map(s=>`${s.name} (نسبة ${+s.w||0}%${+s.q>0?`، ${fmtQ(s.q)} م²`:""})`).join("، ")); }); });
+    FTYPES.forEach(([ty,nm])=>{ const st=stagesFor(t,ty); if(st.length) P2(`- ${nm}: `+st.map(s=>`${s.name} (نسبة ${+s.w||0}%${+s.q>0?`، ${fmtQ(s.q)} ${uN(s)}`:""})`).join("، ")); }); });
   P2("");
   const tx=s=>String(s).replace(/<[^>]+>/g,"");
   S.buildings.filter(b=>!bid||b.id===bid).forEach(b=>{
@@ -869,7 +871,7 @@ function aiPack(q,bid,days){
     const units=unitsOf(b), trs=S.trades.filter(t=>trWeight(t)>0);
     if(!units.length||!trs.length){ P2("(لا توجد طوابق/وحدات أو أصناف مسجلة لهذه البناية)"); P2(""); return; }
     const P=bldProgress(b);
-    trs.filter(t=>bOv(t,b)).forEach(t=>{ P2(`- مراحل ${t.name} الخاصة بهذه البناية:`); FTYPES.forEach(([ty,nm])=>{ const st=stagesFor(t,ty,b); if(st.length) P2(`  - ${nm}: `+st.map(s=>`${s.name} (نسبة ${+s.w||0}%${+s.q>0?`، ${fmtQ(s.q)} م²`:""})`).join("، ")); }); });
+    trs.filter(t=>bOv(t,b)).forEach(t=>{ P2(`- مراحل ${t.name} الخاصة بهذه البناية:`); FTYPES.forEach(([ty,nm])=>{ const st=stagesFor(t,ty,b); if(st.length) P2(`  - ${nm}: `+st.map(s=>`${s.name} (نسبة ${+s.w||0}%${+s.q>0?`، ${fmtQ(s.q)} ${uN(s)}`:""})`).join("، ")); }); });
     P2(`- إنجاز البناية الكلي: ${tx(pctTxt(P.total))}`);
     P2(`- عدد الوحدات: ${FTYPES.map(([ty])=>{ const n=units.filter(u=>utype(u.f,u.x)===ty).length; return n?`${CNT[ty]} ${n}`:""; }).filter(Boolean).join("، ")}`);
     P2("");
@@ -897,9 +899,9 @@ function aiPack(q,bid,days){
   const ents=Object.values(S.entries).filter(e=>(!bid||e.b===bid)&&e.date>=since).sort((a,c)=>a.date<c.date?-1:a.date>c.date?1:(a.t||0)-(c.t||0));
   P2(`## الكشوفات اليومية (آخر ${days||30} يوماً: من ${dmy(since)} إلى ${dmy(today())})`);
   if(!ents.length) P2("(لا توجد أعمال مسجلة في هذه الفترة)");
-  else { P2("| التاريخ | البناية | الطابق | الوحدة | الصنف · المرحلة | انتهاء المرحلة | الكمية الكلية م² | وصف العمل |"); P2("|"+" --- |".repeat(8));
+  else { P2("| التاريخ | البناية | الطابق | الوحدة | الصنف · المرحلة | انتهاء المرحلة | الكمية الكلية | وصف العمل |"); P2("|"+" --- |".repeat(8));
     ents.forEach(e=>{ const n=+e.qty>0?Math.max(1,entUnits(e).length):0;
-      P2(`| ${dmy(e.date)} | ${bName(e.b)} | ${entFloorText(e)} | ${entFlatText(e)||"عام"} | ${stageLabel({tr:e.tr,st:e.st})||"—"} | ${e.dn&&e.st?"نعم":"—"} | ${n?fmtQ(e.qty*n):"—"} | ${(e.work||"").replace(/\|/g,"/").replace(/\n/g," ")} |`); }); }
+      P2(`| ${dmy(e.date)} | ${bName(e.b)} | ${entFloorText(e)} | ${entFlatText(e)||"عام"} | ${stageLabel({tr:e.tr,st:e.st})||"—"} | ${e.dn&&e.st?"نعم":"—"} | ${n?fmtQ(e.qty*n)+" "+uN(stById(trById(e.tr),e.st,e.b)):"—"} | ${(e.work||"").replace(/\|/g,"/").replace(/\n/g," ")} |`); }); }
   P2("");
   const ns=Object.values(S.notes).filter(n=>!bid||n.b===bid).sort((a,c)=>a.date<c.date?-1:1);
   P2("## ملاحظات الاستلام");
@@ -1201,11 +1203,11 @@ function openEntry(e){
   const qInfo=()=>{ const el=$("eQI"); if(!el) return; const rs=curRem();
     if(!rs||!rs.length){ el.innerHTML=""; return; }
     const st=stById(trById(trsel),stsel,bsel), q=parseFloat(qsel)||0, mn=Math.min(...rs.map(r=>r.rem)), mx=Math.max(...rs.map(r=>r.rem));
-    let h=rs.length===1?`الكمية الكلية ${fmtQ(st.q)} م² · المنفذ سابقاً ${fmtQ(rs[0].done)} م² · <b>المتبقي ${fmtQ(rs[0].rem)} م²</b>${rs[0].fin?" (المرحلة منتهية)":""}`
-      :`${rs.length} وحدات · الكمية لكل وحدة ${fmtQ(st.q)} م² · <b>${remTxt(rs)}</b> لكل وحدة`;
-    if(q>0){ if(q>mx+1e-9) h+=`<div class="qwarn">⚠ الكمية أكبر من المتبقي بـ ${fmtQ(q-mx)} م²</div>`;
+    const U=uN(st); let h=rs.length===1?`الكمية الكلية ${fmtQ(st.q)} ${U} · المنفذ سابقاً ${fmtQ(rs[0].done)} ${U} · <b>المتبقي ${fmtQ(rs[0].rem)} ${U}</b>${rs[0].fin?" (المرحلة منتهية)":""}`
+      :`${rs.length} وحدات · الكمية لكل وحدة ${fmtQ(st.q)} ${U} · <b>${remTxt(rs)}</b> لكل وحدة`;
+    if(q>0){ if(q>mx+1e-9) h+=`<div class="qwarn">⚠ الكمية أكبر من المتبقي بـ ${fmtQ(q-mx)} ${U}</div>`;
       else if(q>mn+1e-9) h+=`<div class="qwarn">⚠ الكمية أكبر من المتبقي في بعض الوحدات</div>`;
-      else h+=`<div>بعد هذا العمل يبقى ${rs.length===1?fmtQ(mn-q)+" م²":fmtQ(mn-q)+"–"+fmtQ(mx-q)+" م² لكل وحدة"}${mn-q<=1e-9&&rs.length===1?" ✓ اكتملت الكمية":""}</div>`; }
+      else h+=`<div>بعد هذا العمل يبقى ${rs.length===1?fmtQ(mn-q)+" "+U:fmtQ(mn-q)+"–"+fmtQ(mx-q)+" "+U+" لكل وحدة"}${mn-q<=1e-9&&rs.length===1?" ✓ اكتملت الكمية":""}</div>`; }
     el.innerHTML=h; };
   const nUnits=()=>{ if(!hasFloors()) return 1; const n=entUnits({b:bsel,fl:fsel,fts:ftsel}).length; return n||1; };
   // الصنف والمرحلة (اختياري) + "خلصت المرحلة" يحدّث نسبة الإنجاز
@@ -1219,9 +1221,9 @@ function openEntry(e){
     const avail=t?tys.flatMap(ty=>stagesFor(t,ty,bsel).map(st=>({ty,st}))):[];
     if(!avail.some(a=>a.st.id===stsel)) stsel="";
     box.innerHTML=`<div class="field"><label>الصنف</label><div class="chips" id="eTr"><button data-t="" class="${trsel?"":"on"}">بدون</button>${S.trades.map(x=>`<button data-t="${x.id}" class="${x.id===trsel?"on":""}">${esc(x.name)}</button>`).join("")}</div></div>`+
-      (t?(avail.length?tys.filter(ty=>stagesFor(t,ty,bsel).length).map(ty=>`<div class="field"><label>المرحلة${tys.length>1?` — ${ftName(ty)}`:""}</label><div class="chips eSt">${stagesFor(t,ty,bsel).map(x=>`<button data-s="${x.id}" class="${x.id===stsel?"on":""}">${esc(x.name)}${+x.q>0?" <small>م²</small>":""}</button>`).join("")}</div></div>`).join("")
+      (t?(avail.length?tys.filter(ty=>stagesFor(t,ty,bsel).length).map(ty=>`<div class="field"><label>المرحلة${tys.length>1?` — ${ftName(ty)}`:""}</label><div class="chips eSt">${stagesFor(t,ty,bsel).map(x=>`<button data-s="${x.id}" class="${x.id===stsel?"on":""}">${esc(x.name)}${+x.q>0?` <small>${uN(x)}</small>`:""}</button>`).join("")}</div></div>`).join("")
         :`<div class="muted" style="margin:-4px 0 12px">${esc(t.name)} ليس له مراحل في ${tys.map(ftName).join(" / ")}.</div>`):"")+
-      (t&&stsel&&+(stById(t,stsel,bsel)||{}).q>0?`<div class="field"><label>الكمية المنفذة اليوم (م²) <small>${nUnits()>1?`لكل وحدة من ${nUnits()} وحدات مختارة`:""} · كمية المرحلة ${fmtQ(stById(t,stsel,bsel).q)} م²</small></label>
+      (t&&stsel&&+(stById(t,stsel,bsel)||{}).q>0?`<div class="field"><label>الكمية المنفذة اليوم (${uN(stById(t,stsel,bsel))}) <small>${nUnits()>1?`لكل وحدة من ${nUnits()} وحدات مختارة`:""} · كمية المرحلة ${fmtQ(stById(t,stsel,bsel).q)} ${uN(stById(t,stsel,bsel))}</small></label>
           <input type="text" id="eQ" inputmode="decimal" value="${qsel||""}" placeholder="مثلاً 40"><div class="qinfo" id="eQI"></div></div>`:"")+
       (t&&stsel?`<label class="chk" style="margin-bottom:12px"><input type="checkbox" id="eDn" ${dnsel?"checked":""}> ✓ انتهاء هذه المرحلة${+(stById(t,stsel,bsel)||{}).q>0?" بالكامل":""} ${hasFloors()?(ftsel.length?"في الشقق المختارة":"في جميع شقق الطوابق المختارة"):""}</label>`+
         (!hasFloors()?`<div class="muted" style="margin:-6px 0 12px">💡 تُحتسب النسبة فقط للبنايات المسجّلة طوابقها وشققها.</div>`:""):"");
@@ -1295,8 +1297,8 @@ function openEntry(e){
     if(trsel&&!stsel&&document.querySelector(".eSt")) return $("eErr").textContent="يُرجى اختيار المرحلة";
     if(!work&&!stsel) return $("eErr").textContent="يُرجى كتابة وصف العمل";
     const stO=trsel&&stsel?stById(trById(trsel),stsel,bsel):null, q=parseFloat(qsel);
-    if(stO&&+stO.q>0&&q>0){ const rs=curRem(); if(rs&&rs.length&&q>Math.max(...rs.map(r=>r.rem))+1e-9&&!confirm(`الكمية (${fmtQ(q)} م²) أكبر من المتبقي (${remTxt(rs)}). هل تريد الحفظ؟`)) return; }
-    if(stO&&+stO.q>0&&!(q>0)&&!dnsel) return $("eErr").textContent="يُرجى كتابة الكمية المنفذة (م²) أو تحديد انتهاء المرحلة";
+    if(stO&&+stO.q>0&&q>0){ const rs=curRem(); if(rs&&rs.length&&q>Math.max(...rs.map(r=>r.rem))+1e-9&&!confirm(`الكمية (${fmtQ(q)} ${uN(stO)}) أكبر من المتبقي (${remTxt(rs)}). هل تريد الحفظ؟`)) return; }
+    if(stO&&+stO.q>0&&!(q>0)&&!dnsel) return $("eErr").textContent=`يُرجى كتابة الكمية المنفذة (${uN(stO)}) أو تحديد انتهاء المرحلة`;
     const id=e.id||uid(), rec={id, date:isNew?curDate:e.date, b:bsel, work, t:e.t||Date.now()};
     if(trsel){ rec.tr=trsel; rec.st=stsel; rec.dn=!!(stsel&&dnsel); if(stO&&+stO.q>0&&q>0) rec.qty=q; }
     if(c.fl){ rec.fl=c.fl; rec.fts=c.fts; } else { rec.f=c.f; rec.flat=c.flat; }
@@ -1353,15 +1355,15 @@ function dayTable(list, withBldRows){
   return `<table><thead><tr><th style="width:26px">#</th><th style="width:60px">الطابق</th><th style="width:44px">الشقة</th><th style="width:130px">الصنف · المرحلة</th><th>وصف العمل</th></tr></thead>
     <tbody>${rows}</tbody></table>`;
 }
-/* الكميات المنفذة (م²): الكمية بالكشف × عدد الوحدات المختارة */
+/* الكميات المنفذة: الكمية بالكشف × عدد الوحدات المختارة */
 function qtyTable(list){
   const g=new Map();
   list.filter(e=>+e.qty>0).forEach(e=>{ const t=trById(e.tr), st=stById(t,e.st,e.b); if(!st) return;
-    const n=Math.max(1,entUnits(e).length), k=e.b+"|"+e.st, o=g.get(k)||{b:e.b,lab:t.name+" · "+st.name,q:0};
+    const n=Math.max(1,entUnits(e).length), k=e.b+"|"+e.st, o=g.get(k)||{b:e.b,lab:t.name+" · "+st.name,q:0,un:uN(st)};
     o.q+=(+e.qty)*n; g.set(k,o); });
   if(!g.size) return "";
   const rows=[...g.values()].sort((a,c)=>bOrder(a.b)-bOrder(c.b)||a.lab.localeCompare(c.lab));
-  return `<h4>الكميات المنفذة (م²)</h4><table><thead><tr><th>البناية</th><th>الصنف · المرحلة</th><th style="width:90px">م²</th></tr></thead><tbody>${rows.map(o=>`<tr><td><bdi>${esc(bName(o.b))}</bdi></td><td>${esc(o.lab)}</td><td><b>${fmtQ(o.q)}</b></td></tr>`).join("")}</tbody></table>`;
+  return `<h4>الكميات المنفذة</h4><table><thead><tr><th>البناية</th><th>الصنف · المرحلة</th><th style="width:100px">الكمية</th></tr></thead><tbody>${rows.map(o=>`<tr><td><bdi>${esc(bName(o.b))}</bdi></td><td>${esc(o.lab)}</td><td><b>${fmtQ(o.q)}</b> ${o.un}</td></tr>`).join("")}</tbody></table>`;
 }
 function renderReport(){
   fillBldSel();
@@ -1684,16 +1686,17 @@ function tradeModal(t,ty,tb){
     ${useDef?"":`<div class="sect">المراحل ونسبها % حسب نوع الطابق${tb?` — بناية <bdi>${esc(bName(tb))}</bdi>`:" — الافتراضية"} <small>لكل نوع مراحله الخاصة. النوع الذي لا توجد له مراحل لا يُحتسب فيه الصنف.</small></div>
     <div class="seg seg4">${FTYPES.map(([k,nm])=>`<button data-ty="${k}" class="${k===ty?"on":""}">${nm}<small>${stagesFor(t,k,ov?tb:null).length||"—"}</small></button>`).join("")}</div>`}
     <div id="tmEd" class="${useDef?"hidden":""}">
-    ${L.length?`<div class="swh"><span style="width:44px"></span><span class="grow">المرحلة</span><span class="hw">النسبة %</span><span class="hq">م²</span><span style="width:40px"></span></div>`:""}
+    ${L.length?`<div class="swh"><span style="width:44px"></span><span class="grow">المرحلة</span><span class="hw">النسبة %</span><span class="hq">الكمية</span><span class="hu">الوحدة</span><span style="width:40px"></span></div>`:""}
     <div id="tmS">${L.map((st,i)=>`<div class="sw">
         <button class="btn sec sm" data-up="${i}" ${i?"":"disabled"}>▲</button>
         <input type="text" class="grow" data-n="${i}" value="${esc(st.name)}">
         <input type="text" class="w" inputmode="decimal" data-w="${i}" value="${+st.w||0}" title="النسبة %">
-        <input type="text" class="w q" inputmode="decimal" data-q="${i}" value="${+st.q>0?st.q:""}" placeholder="م²" title="الكمية بالمتر المربع (اختياري)">
+        <input type="text" class="w q" inputmode="decimal" data-q="${i}" value="${+st.q>0?st.q:""}" placeholder="—" title="الكمية الكلية (اختياري)">
+        <select class="u" data-u="${i}">${uOpt(st.u)}</select>
         <button class="btn bad sm" data-del="${i}">✕</button></div>`).join("")||`<div class="muted" style="padding:6px 0">لا توجد مراحل لـ${ftName(ty)}${ty==="std"?"":" (لا يُحتسب فيه الصنف)"}.</div>`}</div>
     <div class="muted" id="tmSum" style="margin:6px 0">مجموع نسب ${ftName(ty)} %: <b>${W}</b>${L.length&&W!==100?" (المجموع ليس 100%، وتُحتسب النسبة وفق المجموع)":""}</div>
-    <div class="row" style="margin-top:8px"><input type="text" id="tmAN" class="grow" placeholder="مرحلة جديدة لـ${ftName(ty)}"><input type="text" id="tmAW" class="w" inputmode="decimal" placeholder="٪"><input type="text" id="tmAQ" class="w q" inputmode="decimal" placeholder="م²"><button class="btn ok sm" id="tmA">+</button></div>
-    <div class="muted" style="margin-top:6px;line-height:1.6">خانة <b>م²</b> اختيارية: إذا كانت المرحلة تُقاس بالمتر المربع فاكتب كميتها الكلية في الوحدة (مثلاً: لياسة 120)، ثم تُسجَّل الكمية المنفذة في الكشف اليومي وتُحتسب النسبة تدريجياً. إذا تُركت فارغة تُعدّ المرحلة منتهية دفعة واحدة.</div>
+    <div class="row" style="margin-top:8px"><input type="text" id="tmAN" class="grow" placeholder="مرحلة جديدة لـ${ftName(ty)}"><input type="text" id="tmAW" class="w" inputmode="decimal" placeholder="٪"><input type="text" id="tmAQ" class="w q" inputmode="decimal" placeholder="كمية"><select class="u" id="tmAU">${uOpt("m2")}</select><button class="btn ok sm" id="tmA">+</button></div>
+    <div class="muted" style="margin-top:6px;line-height:1.6">خانة <b>الكمية</b> اختيارية، ووحدتها: متر مربع (م²) أو متر مكعب (م³) أو قطعة. إذا كانت المرحلة تُقاس بالكمية فاكتب كميتها الكلية في الوحدة (مثلاً: لياسة 120 م²، صبة 15 م³، أبواب 6 قطع)، ثم تُسجَّل الكمية المنفذة في الكشف اليومي وتُحتسب النسبة تدريجياً. إذا تُركت فارغة تُعدّ المرحلة منتهية دفعة واحدة.</div>
     ${ty!=="std"&&!L.length&&stagesFor(t,"std",ov?tb:null).length?`<button class="btn sec sm" id="tmCp" style="margin-top:8px">📑 نسخ مراحل الشقق إلى هنا وتعديلها</button>`:""}
     </div>
     <div class="err" id="tmE"></div>
@@ -1701,8 +1704,8 @@ function tradeModal(t,ty,tb){
     <div class="actions"><button class="btn bad" id="tmD">حذف الصنف</button></div>`,"tmX");
   const collect=()=>{ let ok=true;
     document.querySelectorAll("#tmS [data-n]").forEach(el=>{ const i=+el.dataset.n, nm=el.value.trim(), w=parseFloat(nd(document.querySelector(`#tmS [data-w="${i}"]`).value));
-      const q=parseFloat(nd(document.querySelector(`#tmS [data-q="${i}"]`).value));
-      if(!nm||!(w>=0)) ok=false; else { L[i].name=nm; L[i].w=w; if(q>0) L[i].q=q; else delete L[i].q; } });
+      const q=parseFloat(nd(document.querySelector(`#tmS [data-q="${i}"]`).value)), u=(document.querySelector(`#tmS [data-u="${i}"]`)||{}).value;
+      if(!nm||!(w>=0)) ok=false; else { L[i].name=nm; L[i].w=w; if(q>0) L[i].q=q; else delete L[i].q; if(u&&u!=="m2") L[i].u=u; else delete L[i].u; } });
     return ok; };
 
   const done=(nty,ntb)=>{ save(); renderTrades(); tradeModal(t,nty||ty,ntb===undefined?tb:ntb); };
@@ -1722,8 +1725,8 @@ function tradeModal(t,ty,tb){
   if($("tmA")) $("tmA").onclick=()=>{ const nm=$("tmAN").value.trim(), w=parseFloat(nd($("tmAW").value));
     if(!nm){ $("tmE").textContent="يُرجى كتابة اسم المرحلة"; return; }
     if(!(w>=0)){ $("tmE").textContent="يُرجى كتابة نسبة المرحلة % (رقم)"; return; }
-    const q=parseFloat(nd($("tmAQ").value)); collect(); const o={id:"s"+uid(),name:nm,w}; if(q>0) o.q=q; L.push(o); done(); setTimeout(()=>{ const el=$("tmAN"); if(el) el.focus(); },50); };
-  if($("tmCp")) $("tmCp").onclick=()=>{ stagesFor(t,"std",ov?tb:null).forEach(st=>L.push(Object.assign({id:"s"+uid(),name:st.name,w:st.w},st.q?{q:st.q}:{}))); done(); };
+    const q=parseFloat(nd($("tmAQ").value)); collect(); const o={id:"s"+uid(),name:nm,w}; if(q>0) o.q=q; const u=$("tmAU").value; if(u!=="m2") o.u=u; L.push(o); done(); setTimeout(()=>{ const el=$("tmAN"); if(el) el.focus(); },50); };
+  if($("tmCp")) $("tmCp").onclick=()=>{ stagesFor(t,"std",ov?tb:null).forEach(st=>L.push(Object.assign({id:"s"+uid(),name:st.name,w:st.w},st.q?{q:st.q}:{},st.u?{u:st.u}:{}))); done(); };
   document.querySelectorAll("#tmS [data-up]").forEach(el=>el.onclick=()=>{ const i=+el.dataset.up; collect(); L.splice(i-1,0,L.splice(i,1)[0]); done(); });
   document.querySelectorAll("#tmS [data-del]").forEach(el=>el.onclick=()=>{ const i=+el.dataset.del, st=L[i], u=stageUses(t,st,ov?tb:"");
     if(u){ $("tmE").textContent=`لا يمكن حذف مرحلة "${st.name}" لوجود ${u} عمل مسجل عليها، ويمكن تعديل اسمها أو نسبتها.`; return; }

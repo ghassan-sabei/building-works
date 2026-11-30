@@ -341,7 +341,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.17";
+const APP_VERSION = "3.18";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -1455,7 +1455,7 @@ async function shareBlob(b64, blob, name, mime){
     if(r) toast("تعذّر الإرسال: "+r);
   } else {
     const file=new File([blob()],name,{type:mime});
-    if(navigator.canShare && navigator.canShare({files:[file]})) await navigator.share({files:[file],title:name}).catch(()=>{});
+    if(!/Electron/.test(navigator.userAgent) && navigator.canShare && navigator.canShare({files:[file]})) await navigator.share({files:[file],title:name}).catch(()=>{});
     else { const a=document.createElement("a"); a.href=URL.createObjectURL(file); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000); }
   }
 }

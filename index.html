@@ -341,7 +341,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.16";
+const APP_VERSION = "3.17";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -371,7 +371,7 @@ function load(){
   S.lastBackup = S.lastBackup||0;
   S.trades = Array.isArray(S.trades) ? S.trades : [];
   S.trades.forEach(t=>{ if(!Array.isArray(t.stages)) t.stages=[]; t.sets=t.sets&&typeof t.sets==="object"?t.sets:{};
-    ["cor","sh","bl","st","bas","vil","roof"].forEach(k=>{ if(!Array.isArray(t.sets[k])) t.sets[k]=[]; });
+    ["cor","sh","bl","vbl","st","bas","vil","roof"].forEach(k=>{ if(!Array.isArray(t.sets[k])) t.sets[k]=[]; });
     t.bsets=t.bsets&&typeof t.bsets==="object"?t.bsets:{}; });
   S.manual = S.manual && typeof S.manual==="object" ? S.manual : {};
   S.notes = S.notes && typeof S.notes==="object" ? S.notes : {};
@@ -526,8 +526,8 @@ function stageTag(e){ const l=stageLabel(e), st=+e.qty>0&&stById(trById(e.tr),e.
 const trById = id => S.trades.find(t=>t.id===id);
 /* لكل صنف مراحل حسب نوع الطابق: الشقق والأرضي (stages) / السرداب / فيلا السطح / السطح (sets)
    نوع بدون مراحل = الصنف ما بينحسب فيه */
-const FTYPES=[["std","الشقق والأرضي"],["cor","الممر"],["sh","المنور"],["bl","الشرفة"],["st","الدرج"],["bas","السرداب"],["vil","فيلا السطح"],["roof","السطح"]];
-const CNT={std:"الشقق",cor:"الممرات",sh:"المناور",bl:"الشرفات",st:"الأدراج",bas:"السرداب",vil:"الفيلات",roof:"السطح"};
+const FTYPES=[["std","الشقق والأرضي"],["cor","الممر"],["sh","المنور"],["bl","الشرفة"],["st","الدرج"],["bas","السرداب"],["vil","فيلا السطح"],["vbl","شرفات الفيلا"],["roof","السطح"]];
+const CNT={std:"الشقق",cor:"الممرات",sh:"المناور",bl:"الشرفات",st:"الأدراج",bas:"السرداب",vil:"الفيلات",vbl:"شرفات الفيلا",roof:"السطح"};
 const ftName = ty => (FTYPES.find(x=>x[0]===ty)||[,""])[1];
 const ftype = f => f&&(f.k==="bas"||f.k==="vil"||f.k==="roof") ? f.k : "std";
 // الممر: وحدة بالطابق إلها مراحل الممر (بيتعرّف من اسمه "ممر" أو من الإعدادات)
@@ -539,7 +539,7 @@ const isSh = x => !!x && (x.k==="sh" || (x.k!=="flat" && x.k!=="cor" && x.k!=="s
 // الشرفة (البلكون): وحدة لكل شقة إلها مراحل الشرفة؛ of = الشقة التابعة لها
 const isBl = x => !!x && (x.k==="bl" || (x.k!=="flat" && x.k!=="cor" && x.k!=="sh" && x.k!=="st" && /^(شرفة|بلكون|برندا)/.test(x.name)));
 const isAux = x => isCor(x)||isSh(x)||isSt(x)||isBl(x);
-const utype = (f,x) => isSt(x) ? "st" : isSh(x) ? "sh" : isBl(x) ? "bl" : isCor(x) ? "cor" : ftype(f);
+const utype = (f,x) => isSt(x) ? "st" : isSh(x) ? "sh" : isBl(x) ? (ftype(f)==="vil"?"vbl":"bl") : isCor(x) ? "cor" : ftype(f);
 const mainFlats = f => f.flats.filter(x=>!isSt(x)); // وحدات الطابق بدون الأدراج
 const flLbl = t => /^(ممر|منور|شفت|درج|شرفة|فيلا|الفيلا|سرداب|السرداب|السطح)/.test(t)||/ط.+:/.test(t) ? t : "شقة "+t;
 const uName = x => x ? (isAux(x)||x.k==="main" ? x.name : "شقة "+x.name) : "الطابق";
@@ -619,8 +619,8 @@ function renderFlatPage(b,P,trs,f,x){
       <div class="actions" style="margin-top:10px"><button class="btn sec sm" id="fpPv">🔍 معاينة</button><button class="btn ok sm" id="fpSh">📤 إرسال PDF</button></div></div>`+
     (()=>{ const sx=shaftOf(f,x); if(!sx) return ""; const st=unitTotal(P.dm,b,{f,x:sx},S.trades.filter(t=>trWeight(t)>0));
       return `<div class="card tcard" id="fpShaft" data-x="${sx.id}"><div class="pgh"><b>${esc(sx.name)} <small class="muted">(منور الشقة)</small></b><b>${pctTxt(st)}</b></div>${bar(st)}<div class="muted" style="margin-top:4px">اضغط لعرض مراحل المنور</div></div>`; })()+
-    (()=>{ const bx=balcOf(f,x); if(!bx) return ""; const st=unitTotal(P.dm,b,{f,x:bx},S.trades.filter(t=>trWeight(t)>0));
-      return `<div class="card tcard" id="fpBalc" data-x="${bx.id}"><div class="pgh"><b>${esc(bx.name)} <small class="muted">(شرفة الشقة)</small></b><b>${pctTxt(st)}</b></div>${bar(st)}<div class="muted" style="margin-top:4px">اضغط لعرض مراحل الشرفة</div></div>`; })()+
+    (x&&!isAux(x)?f.flats.filter(y=>isBl(y)&&(y.of===x.id||y===balcOf(f,x))):[]).map(bx=>{ const st=unitTotal(P.dm,b,{f,x:bx},S.trades.filter(t=>trWeight(t)>0));
+      return `<div class="card tcard fpBalc" data-x="${bx.id}"><div class="pgh"><b>${esc(bx.name)} <small class="muted">(شرفة الشقة)</small></b><b>${pctTxt(st)}</b></div>${bar(st)}<div class="muted" style="margin-top:4px">اضغط لعرض مراحل الشرفة</div></div>`; }).join("")+
     trs.map(t=>{ const p=unitPct(P.dm,b,u,t);
       return `<div class="card"><div class="pgh"><b>${esc(t.name)}</b><b>${pctTxt(p)}</b></div>${bar(p)}
         <div style="margin-top:8px">${stagesFor(t,utype(f,x),b).map(s=>stageRow(P.dm,k,s,"data-mk")).join("")}</div></div>`; }).join("");
@@ -670,7 +670,7 @@ function renderProgress(){
       box.innerHTML=h+renderFlatPage(b,P,trs,f,x); hookB(); hookSeg();
       $("fpBack").onclick=()=>{ progU=null; renderProgress(); };
       if($("fpShaft")) $("fpShaft").onclick=()=>{ progU={f:f.id,x:$("fpShaft").dataset.x}; renderProgress(); window.scrollTo(0,0); };
-      if($("fpBalc")) $("fpBalc").onclick=()=>{ progU={f:f.id,x:$("fpBalc").dataset.x}; renderProgress(); window.scrollTo(0,0); };
+      document.querySelectorAll(".fpBalc").forEach(el=>el.onclick=()=>{ progU={f:f.id,x:el.dataset.x}; renderProgress(); window.scrollTo(0,0); });
       $("fpPv").onclick=()=>openPreview(flatRep(b,P,trs,f,x),`flat-${b.name}-${fShort(f)}${x?"-"+x.name:""}.pdf`.replace(/[^\w.\-]/g,""));
       $("fpSh").onclick=()=>sharePdf(null,`flat-${b.name}-${fShort(f)}${x?"-"+x.name:""}.pdf`.replace(/[^\w.\-]/g,""),flatRep(b,P,trs,f,x));
       box.querySelectorAll("[data-mk]").forEach(el=>el.onclick=()=>{ const kk=el.dataset.mk; if(S.manual[kk]) delete S.manual[kk]; else S.manual[kk]=today(); save(); renderProgress(); });
@@ -865,7 +865,7 @@ function aiPack(q,bid,days){
   P2("## معلومات عامة");
   P2(`- المشروع: ${S.project||"—"}`);
   P2(`- تاريخ التقرير: ${dayName(today())} ${dmy(today())}`);
-  P2("- طريقة الحساب: لكل صنف مراحل بنسب % حسب نوع الوحدة (شقة، ممر، منور، شرفة، درج، سرداب، فيلا، سطح). نسبة الوحدة في الصنف = مجموع نسب المراحل المنتهية ÷ مجموع النسب (المرحلة المقاسة بالمتر المربع تُحتسب بنسبة الكمية المنفذة). إنجاز الطابق = متوسط نسب الأصناف في الطابق. إنجاز البناية = متوسط نسب الأصناف على جميع وحدات البناية. «—» تعني أن الصنف لا يُطبَّق على هذه الوحدة.");
+  P2("- طريقة الحساب: لكل صنف مراحل بنسب % حسب نوع الوحدة (شقة، ممر، منور، شرفة، شرفة الفيلا، درج، سرداب، فيلا، سطح). نسبة الوحدة في الصنف = مجموع نسب المراحل المنتهية ÷ مجموع النسب (المرحلة المقاسة بالمتر المربع تُحتسب بنسبة الكمية المنفذة). إنجاز الطابق = متوسط نسب الأصناف في الطابق. إنجاز البناية = متوسط نسب الأصناف على جميع وحدات البناية. «—» تعني أن الصنف لا يُطبَّق على هذه الوحدة.");
   P2("");
   P2("## الأصناف والمراحل الافتراضية (النسبة %، والكمية بالمتر المربع إن وجدت) — البناية التي لها مراحل خاصة تُذكر في قسمها");
   S.trades.forEach(t=>{ P2(`### ${t.name}`);
@@ -1625,7 +1625,8 @@ function floorModal(b,f){
     ${isNum&&fl.length?`<div class="sect">نسخ هذه الشقق إلى طوابق أخرى</div>
       <div class="row"><span class="muted">من الطابق</span><input type="text" id="cpF" inputmode="numeric" value="${f.r+1}" style="width:60px;text-align:center"><span class="muted">إلى</span><input type="text" id="cpT" inputmode="numeric" style="width:60px;text-align:center"><button class="btn sm" id="cpB">نسخ</button></div>
       <label class="row" style="margin-top:8px;font-size:14px"><input type="checkbox" id="cpR" style="width:20px;height:20px" ${looksNum?"checked":""}> ترقيم حسب الطابق (${esc(fl[0].name)} ← ${esc(renum(fl[0].name,f.r,f.r+1))})</label>`:""}
-    ${ftype(f)!=="std"&&!fl.some(isBl)?`<div class="sect">الشرفة <small>تُضاف شرفة لهذا الطابق، ويُسجَّل ${esc(fLabel(f))} نفسه كوحدة مستقلة إلى جانبها.</small></div><button class="btn sec sm" id="fmBl">+ شرفة لـ${esc(fLabel(f))}</button>`:""}
+    ${ftype(f)!=="std"?`<div class="sect">الشرفات <small>تُضاف شرفات لهذا الطابق، ويُسجَّل ${esc(fLabel(f))} نفسه كوحدة مستقلة إلى جانبها.${f.k==="vil"?" شرفات الفيلا لها مراحل ونسب خاصة بها (نوع «شرفات الفيلا» في الأصناف)، منفصلة عن شرفات الطوابق.":""}</small></div>
+      <div class="row"><span class="muted">عدد الشرفات</span><input type="text" id="fmBlN" inputmode="numeric" value="1" style="width:56px;text-align:center"><button class="btn sec sm grow" id="fmBl">+ إضافة شرفات</button></div>`:""}
     <div class="err" id="fmE"></div>
     <div class="actions"><button class="btn bad" id="fmD">حذف الطابق</button><button class="btn sec" id="fmX">رجوع</button></div>`,true);
   const again=()=>{ afterLayout(); floorModal(b,f); };
@@ -1635,13 +1636,16 @@ function floorModal(b,f){
   $("fmAB").onclick=()=>{ const names=splitFlats($("fmA").value).map(x=>x.trim()).filter(Boolean); let n=0;
     names.forEach(nm=>{ if(!f.flats.some(x=>x.name===nm)){ f.flats.push({id:"x"+uid(),name:nm}); n++; } });
     if(!n){ $("fmE").textContent=names.length?"هذه الشقق موجودة مسبقاً":"يُرجى كتابة أرقام الشقق مفصولة بفاصلة"; return; } again(); };
-  if($("fmBl")) $("fmBl").onclick=()=>{ let me=f.flats.find(x=>!isAux(x));
+  if($("fmBl")) $("fmBl").onclick=()=>{ const k=parseInt(nd($("fmBlN").value)); if(!(k>=1&&k<=20)){ $("fmE").textContent="يُرجى كتابة عدد الشرفات (1 إلى 20)"; return; }
+    let me=f.flats.find(x=>!isAux(x));
     if(!me){ // الطابق نفسه (فيلا/سرداب/سطح) يصير وحدة، وتنتقل إليه البيانات المسجلة على الطابق
       me={id:"x"+uid(),name:fLabel(f),k:"main"}; f.flats.unshift(me);
       const old=b.id+"|"+f.id+"|", nw=old+me.id;
       [S.manual,S.uprice].forEach(o=>Object.keys(o).forEach(k=>{ if(k.startsWith(old+"|")){ o[nw+k.slice(old.length)]=o[k]; delete o[k]; } }));
       Object.values(S.notes).forEach(n=>{ if(n.b===b.id&&n.f===f.id&&!n.x) n.x=me.id; }); }
-    f.flats.push({id:"x"+uid(),name:"شرفة",k:"bl",of:me.id}); again(); toast("تمت إضافة الشرفة ✓"); };
+    const cur=f.flats.filter(isBl); let i=cur.length; cur.forEach(x=>{ if(x.name==="شرفة") x.name="شرفة 1"; });
+    for(let j=0;j<k;j++){ let nm; do{ nm="شرفة "+(++i); }while(f.flats.some(x=>x.name===nm)); f.flats.push({id:"x"+uid(),name:nm,k:"bl",of:me.id}); }
+    again(); toast(`تمت إضافة ${k} شرفة ✓`); };
   $("fmF").querySelectorAll("button").forEach(x=>x.onclick=()=>flatModal(b,f,f.flats.find(y=>y.id===x.dataset.t)));
   if($("cpB")) $("cpB").onclick=()=>{ const a=parseInt(nd($("cpF").value)), z=nd($("cpT").value).trim()?parseInt(nd($("cpT").value)):a, rn=$("cpR").checked;
     if(!(a>=1)||!(z>=a)){ $("fmE").textContent="يُرجى كتابة أرقام الطوابق المراد النسخ إليها"; return; }
@@ -1755,7 +1759,7 @@ function tradeModal(t,ty,tb){
 }
 $("tAdd").onclick=()=>{ const nm=$("tNew").value.trim(); if(!nm) return;
   if(S.trades.some(t=>t.name===nm)){ toast("الصنف موجود مسبقاً"); return; }
-  const t={id:"t"+uid(),name:nm,stages:[],sets:{cor:[],sh:[],bl:[],st:[],bas:[],vil:[],roof:[]}}; S.trades.push(t); save(); $("tNew").value=""; renderTrades(); tradeModal(t); };
+  const t={id:"t"+uid(),name:nm,stages:[],sets:{cor:[],sh:[],bl:[],vbl:[],st:[],bas:[],vil:[],roof:[]}}; S.trades.push(t); save(); $("tNew").value=""; renderTrades(); tradeModal(t); };
 
 /* نسخة احتياطية */
 function backupJson(){ return JSON.stringify({app:"building-works",v:1,at:new Date().toISOString(),data:{project:S.project,buildings:S.buildings,entries:S.entries,trades:S.trades,manual:S.manual,notes:S.notes,prices:S.prices,uprice:S.uprice}}); }

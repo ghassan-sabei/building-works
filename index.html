@@ -334,7 +334,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.8";
+const APP_VERSION = "3.9";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -1663,10 +1663,6 @@ function tradeModal(t,ty,tb){
     <div class="muted" style="margin-top:6px;line-height:1.6">خانة <b>م²</b> اختيارية: إذا كانت المرحلة تُقاس بالمتر المربع فاكتب كميتها الكلية في الوحدة (مثلاً: لياسة 120)، ثم تُسجَّل الكمية المنفذة في الكشف اليومي وتُحتسب النسبة تدريجياً. إذا تُركت فارغة تُعدّ المرحلة منتهية دفعة واحدة.</div>
     ${ty!=="std"&&!L.length&&stagesFor(t,"std",ov?tb:null).length?`<button class="btn sec sm" id="tmCp" style="margin-top:8px">📑 نسخ مراحل الشقق إلى هنا وتعديلها</button>`:""}
     </div>
-    <div class="sect">💰 سعر الوحدة — ${ftName(ty)} <small>لكل بناية سعرها (دينار). يُقسَّم السعر على المراحل حسب أوزانها.${L.length?"":" يجب إضافة مراحل لهذا النوع حتى يُحتسب المبلغ المنجز."}</small></div>
-    ${S.buildings.filter(b=>!b.hidden&&(!tb||b.id===tb)).map(b=>{ const v=(prOf(b,t).ty||{})[ty], n=unitsOf(b).filter(u=>utype(u.f,u.x)===ty).length;
-      return `<div class="sw"><span class="nm">بناية <bdi>${esc(b.name)}</bdi> <small class="muted">(${n} وحدة)</small></span><input type="text" class="w" style="width:130px" inputmode="numeric" data-bp="${esc(b.id)}" value="${v?money(v):""}" placeholder="0"></div>`; }).join("")}
-    <div class="muted" id="tmStV" style="margin-top:4px"></div>
     <div class="err" id="tmE"></div>
     <div class="actions"><button class="btn ok" id="tmSave">حفظ التعديلات</button><button class="btn sec" id="tmX">إغلاق</button></div>
     <div class="actions"><button class="btn bad" id="tmD">حذف الصنف</button></div>`,"tmX");
@@ -1674,13 +1670,8 @@ function tradeModal(t,ty,tb){
     document.querySelectorAll("#tmS [data-n]").forEach(el=>{ const i=+el.dataset.n, nm=el.value.trim(), w=parseFloat(nd(document.querySelector(`#tmS [data-w="${i}"]`).value));
       const q=parseFloat(nd(document.querySelector(`#tmS [data-q="${i}"]`).value));
       if(!nm||!(w>=0)) ok=false; else { L[i].name=nm; L[i].w=w; if(q>0) L[i].q=q; else delete L[i].q; } });
-    document.querySelectorAll("[data-bp]").forEach(el=>{ const v=pMoney(el.value), bid=el.dataset.bp;
-      S.prices[bid]=S.prices[bid]||{}; const pr=S.prices[bid][t.id]=S.prices[bid][t.id]||{total:0,ty:{}}; pr.ty=pr.ty||{};
-      if(v) pr.ty[ty]=v; else delete pr.ty[ty]; });
     return ok; };
-  const stV=()=>{ const el=document.querySelector("[data-bp]"), v=el&&pMoney(el.value), W2=wOf(L); if(!$("tmStV")) return;
-    $("tmStV").innerHTML=v&&W2?`قيمة المراحل في وحدة ${esc(bName(el.dataset.bp))}: `+L.map(st=>`${esc(st.name)} ${money(v*(+st.w||0)/W2)}`).join(" · "):""; };
-  document.querySelectorAll("[data-bp]").forEach(el=>el.addEventListener("input",stV)); stV();
+
   const done=(nty,ntb)=>{ save(); renderTrades(); tradeModal(t,nty||ty,ntb===undefined?tb:ntb); };
   document.querySelectorAll("#tmB button").forEach(el=>el.onclick=()=>{ if(!collect()){ $("tmE").textContent="يجب أن يكون لكل مرحلة اسم ووزن (رقم)"; return; } done(ty,el.dataset.b); });
   const cl=a=>(a||[]).map(x=>({...x}));

@@ -162,6 +162,7 @@
   .sw{display:flex;gap:6px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
   .sw:first-child{border-top:0}
   .sw .nm{flex:1;font-weight:600}
+  .ltrn{direction:ltr;unicode-bidi:isolate;display:inline-block}
   .swh{display:flex;gap:6px;font-size:12px;color:var(--muted);padding:0 0 2px}
   .swh .hw{width:52px;text-align:center} .swh .hq{width:60px;text-align:center} .swh .hu{width:58px;text-align:center}
   .sw select.u,#tmAU{width:58px;padding:8px 2px;font-size:13px;flex:none}
@@ -341,7 +342,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.18";
+const APP_VERSION = "3.19";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -590,6 +591,8 @@ function stageRow(dm,k,s,attr){ const d=dm.get(k+"|"+s.id), fr=stFrac(dm,k,s);
 function unitPct(dm,b,u,t){ const st=stagesFor(t,utype(u.f,u.x),b), W=wOf(st); if(!W) return null; // null = الصنف ما إله شغل هون
   const k=uKey(b,u.f,u.x); return st.reduce((a,s)=>a+stFrac(dm,k,s)*(+s.w||0),0)/W*100; }
 const avg = a => { const v=a.filter(x=>x!=null); return v.length ? v.reduce((x,y)=>x+y,0)/v.length : null; };
+// المالية: رقمين بعد الفاصلة، معزول من اليمين لليسار حتى ما تنقلب الفاصلة و%
+const pctF = p => p==null ? "—" : `<span class="ltrn">${(Math.max(0,Math.min(100,Math.round(p*100)/100))).toFixed(2)}%</span>`;
 const pctTxt = p => p==null ? "—" : (p>=99.95?100:p<=0?0:Math.max(1,Math.floor(p)))+"%";
 const pctCls = p => p==null?"na":p>=99.95?"full":p>0?"part":"zero";
 function bldProgress(b){
@@ -1020,11 +1023,11 @@ function renderFin(){
   if(finEdit&&trById(finEdit)){ box.innerHTML=h; hook(); unitPriceEditor(box,b,trById(finEdit)); return; }
   const F=finCalc(b), x=finT&&F.per.find(y=>y.t.id===finT);
   if(!x){
-    h+=`<div class="card"><div class="pgh"><b>بناية <bdi>${esc(b.name)}</bdi> — الإنجاز المالي</b><b class="big"><bdi>${pctTxt(F.pct)}</bdi></b></div>${bar(F.pct)}
+    h+=`<div class="card"><div class="pgh"><b>بناية <bdi>${esc(b.name)}</bdi> — الإنجاز المالي</b><b class="big">${pctF(F.pct)}</b></div>${bar(F.pct)}
       <div class="fin3"><div><span>قيمة العقود</span><b>${money(F.total)}</b></div><div><span>المبلغ المنجز</span><b class="full">${money(F.earned)}</b></div><div><span>المتبقي</span><b>${money(F.total-F.earned)}</b></div></div>
       <div class="muted" style="margin-top:4px">المبالغ بالدينار العراقي</div>
       <div class="actions" style="margin-top:10px"><button class="btn sec sm" id="fnPv">🔍 معاينة</button><button class="btn ok sm" id="fnSh">📤 إرسال PDF</button></div></div>`+
-      F.per.map(y=>`<div class="card"><div class="pgh tcard" data-t="${y.t.id}"><b>${esc(y.t.name)}</b><b><bdi>${pctTxt(y.pct)}</bdi></b></div>${bar(y.pct)}
+      F.per.map(y=>`<div class="card"><div class="pgh tcard" data-t="${y.t.id}"><b>${esc(y.t.name)}</b><b>${pctF(y.pct)}</b></div>${bar(y.pct)}
         <div class="fin3"><div><span>المبلغ الكلي</span><b>${money(y.total||y.dist)}</b></div><div><span>المنجز</span><b class="full">${money(y.earned)}</b></div><div><span>المتبقي</span><b>${money(y.rem)}</b></div></div>
         <div style="margin-top:6px">${diffTag(y)}${y.warn?` <span class="pc part">${y.warn} وحدة لها سعر بلا مراحل</span>`:""}</div>
         <div class="actions" style="margin-top:8px"><button class="btn sec sm" data-ed="${y.t.id}">💲 الأسعار</button><button class="btn sec sm" data-dt="${y.t.id}">التفاصيل حسب الطابق</button></div>
@@ -1038,11 +1041,11 @@ function renderFin(){
     return;
   }
   h+=`<div class="card"><div class="row" style="justify-content:space-between"><button class="btn sec sm" id="fnBack">→ رجوع</button><b><bdi>${esc(b.name)}</bdi> · ${esc(x.t.name)}</b></div>
-    <div class="fin3" style="margin-top:10px"><div><span>المبلغ الكلي</span><b>${money(x.total||x.dist)}</b></div><div><span>المنجز</span><b class="full">${money(x.earned)}</b></div><div><span>النسبة</span><b><bdi>${pctTxt(x.pct)}</bdi></b></div></div>
+    <div class="fin3" style="margin-top:10px"><div><span>المبلغ الكلي</span><b>${money(x.total||x.dist)}</b></div><div><span>المنجز</span><b class="full">${money(x.earned)}</b></div><div><span>النسبة</span><b>${pctF(x.pct)}</b></div></div>
     <div class="muted" style="margin-top:6px">اضغط على أي وحدة لتحديد سعر خاص بها (مثلاً شقة أكبر).</div></div>`+
     floorsOf(b).slice().reverse().map(f=>{ const us=x.us.filter(r=>r.u.f===f), val=us.reduce((a,r)=>a+(r.price||0),0), ear=us.reduce((a,r)=>a+r.earned,0);
       return `<div class="card fcard"><div class="pgh"><b>${esc(fLabel(f))}</b><span class="muted">${money(ear)} من ${money(val)}</span></div>
-        <div class="units">${us.map(r=>`<button class="un ${pctCls(r.pct)}" data-f="${f.id}" data-x="${r.u.x?r.u.x.id:""}"><b>${esc(r.u.x?r.u.x.name:"الطابق")}</b><span>${r.price?money(r.price):"—"}${r.own?" ✎":""}${r.pct==null&&r.price?" ⚠":""}</span><span>${r.pct==null?"":"<bdi>"+pctTxt(r.pct)+"</bdi>"}</span></button>`).join("")}</div></div>`; }).join("");
+        <div class="units">${us.map(r=>`<button class="un ${pctCls(r.pct)}" data-f="${f.id}" data-x="${r.u.x?r.u.x.id:""}"><b>${esc(r.u.x?r.u.x.name:"الطابق")}</b><span>${r.price?money(r.price):"—"}${r.own?" ✎":""}${r.pct==null&&r.price?" ⚠":""}</span><span>${r.pct==null?"":"<bdi>"+pctF(r.pct)+"</bdi>"}</span></button>`).join("")}</div></div>`; }).join("");
   box.innerHTML=h; hook();
   $("fnBack").onclick=()=>{ finT=null; renderFin(); };
   box.querySelectorAll(".un").forEach(el=>el.onclick=()=>{ const f=flById(b,el.dataset.f), xx=el.dataset.x?f.flats.find(y=>y.id===el.dataset.x):null; unitPriceModal(b,f,xx,x.t); });
@@ -1086,15 +1089,15 @@ function finRep(b,F){
   const el=document.createElement("div"); el.className="rep";
   const fr=floorsOf(b).map(f=>{ const cells=F.per.map(x=>x.us.filter(r=>r.u.f===f).reduce((a,r)=>a+r.earned,0)),
       val=F.per.reduce((a,x)=>a+x.us.filter(r=>r.u.f===f).reduce((s,r)=>s+(r.price||0),0),0), ear=cells.reduce((a,c)=>a+c,0);
-    return `<tr><td>${esc(fLabel(f))}</td>${cells.map(c=>`<td>${money(c)}</td>`).join("")}<td>${money(val)}</td><td><b>${money(ear)}</b></td><td>${pctTxt(val?ear/val*100:null)}</td></tr>`; }).join("");
+    return `<tr><td>${esc(fLabel(f))}</td>${cells.map(c=>`<td>${money(c)}</td>`).join("")}<td>${money(val)}</td><td><b>${money(ear)}</b></td><td>${pctF(val?ear/val*100:null)}</td></tr>`; }).join("");
   el.innerHTML=head+`<h3><span>القسم الأول: حسب الصنف</span><span></span></h3>
     <table><thead><tr><th>الصنف</th><th>المبلغ الكلي</th><th>مجموع التوزيع</th><th>المبلغ المنجز</th><th>النسبة المالية</th><th>المتبقي</th></tr></thead><tbody>
-    ${F.per.map(x=>`<tr><td>${esc(x.t.name)}</td><td>${x.total?money(x.total):"—"}</td><td>${money(x.dist)}</td><td><b>${money(x.earned)}</b></td><td class="${pctCls(x.pct)}"><b>${pctTxt(x.pct)}</b></td><td>${money(x.rem)}</td></tr>`).join("")}
-    <tr class="tot"><td>المجموع</td><td>${money(F.total)}</td><td></td><td>${money(F.earned)}</td><td>${pctTxt(F.pct)}</td><td>${money(F.total-F.earned)}</td></tr></tbody></table>
+    ${F.per.map(x=>`<tr><td>${esc(x.t.name)}</td><td>${x.total?money(x.total):"—"}</td><td>${money(x.dist)}</td><td><b>${money(x.earned)}</b></td><td class="${pctCls(x.pct)}"><b>${pctF(x.pct)}</b></td><td>${money(x.rem)}</td></tr>`).join("")}
+    <tr class="tot"><td>المجموع</td><td>${money(F.total)}</td><td></td><td>${money(F.earned)}</td><td>${pctF(F.pct)}</td><td>${money(F.total-F.earned)}</td></tr></tbody></table>
     <div class="sign"><div>المحاسب</div><div>المدير</div></div>
     <div class="pgbrk"></div>`+head+`<h3><span>القسم الثاني: المبلغ المنجز حسب الطابق</span><span></span></h3>
     <table class="pg"><thead><tr><th>الطابق</th>${F.per.map(x=>`<th>${esc(x.t.name)}</th>`).join("")}<th>قيمة الطابق</th><th>المنجز</th><th>النسبة</th></tr></thead><tbody>${fr}
-    <tr class="tot"><td>البناية كاملة</td>${F.per.map(x=>`<td>${money(x.earned)}</td>`).join("")}<td>${money(F.per.reduce((a,x)=>a+x.dist,0))}</td><td>${money(F.earned)}</td><td>${pctTxt(F.pct)}</td></tr></tbody></table>
+    <tr class="tot"><td>البناية كاملة</td>${F.per.map(x=>`<td>${money(x.earned)}</td>`).join("")}<td>${money(F.per.reduce((a,x)=>a+x.dist,0))}</td><td>${money(F.earned)}</td><td>${pctF(F.pct)}</td></tr></tbody></table>
     <div class="muted" style="font-size:11px;margin-top:6px">المبلغ المنجز للوحدة = سعر الوحدة × نسبة إنجازها في الصنف. النسبة المالية = المنجز ÷ المبلغ الكلي للصنف.</div>
     <div class="sign"><div>المحاسب</div><div>المدير</div></div>`;
   return el;

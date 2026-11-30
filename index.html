@@ -76,6 +76,11 @@
   .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
   .modal{background:#fff;width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:18px;max-height:92vh;overflow:auto}
   @media(min-width:600px){.modal-bg{align-items:center}.modal{border-radius:16px}}
+  .modal-bg.fs{align-items:stretch!important}
+  .modal.fs{max-width:none;height:100%;max-height:none;border-radius:0!important;padding-top:0}
+  .modal.fs>*:not(.mtop){max-width:760px;margin-left:auto;margin-right:auto}
+  .mtop{position:sticky;top:0;z-index:3;background:#fff;display:flex;justify-content:flex-start;padding:10px 0;margin-bottom:6px;border-bottom:1px solid var(--line)}
+  .mtop .btn{padding:9px 16px;font-size:15px}
   .modal h3{margin:0 0 14px;font-size:17px}
   .field{margin-bottom:12px}
   .field label{display:block;font-size:14px;color:var(--muted);margin-bottom:5px}
@@ -329,7 +334,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.7";
+const APP_VERSION = "3.8";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -1024,7 +1029,7 @@ function priceModal(b,t){
       return `<div class="sw"><span class="nm">${nm} <small class="muted">(${n} وحدة${has?"":" — لا توجد مراحل"})</small></span><input type="text" class="w" style="width:120px" inputmode="numeric" data-ty="${ty}" value="${pr.ty&&pr.ty[ty]?money(pr.ty[ty]):""}" placeholder="0" ${has?"":"disabled"}></div>`; }).join("")}
     <div class="preview" id="pmC" style="margin-top:10px"></div>
     <div class="err" id="pmE"></div>
-    <div class="actions"><button class="btn ok" id="pmS">حفظ</button><button class="btn sec" id="pmX">إلغاء</button></div>`);
+    <div class="actions"><button class="btn ok" id="pmS">حفظ</button><button class="btn sec" id="pmX">إلغاء</button></div>`,"pmX");
   const calc=()=>{ const ty={}; document.querySelectorAll("[data-ty]").forEach(el=>{ const v=pMoney(el.value); if(v) ty[el.dataset.ty]=v; });
     let dist=0; units.forEach(u=>{ if(!stagesFor(t,utype(u.f,u.x),b).length) return; const o=S.uprice[upKey(b,u,t)]; dist+=o!=null?+o:(ty[utype(u.f,u.x)]||0); });
     const total=pMoney($("pmT").value)||0, d=dist-total;
@@ -1127,9 +1132,11 @@ function renderDay(){
 }
 
 /* ---------- نافذة ---------- */
-function modal(html){
-  $("modalRoot").innerHTML=`<div class="modal-bg" id="mbg"><div class="modal">${html}</div></div>`;
+/* full: نافذة على كامل الشاشة مع زر خروج؛ إذا كانت نصاً فهي معرّف الزر الذي يُضغط عند الخروج (مثلاً للحفظ) */
+function modal(html,full){
+  $("modalRoot").innerHTML=`<div class="modal-bg ${full?"fs":""}" id="mbg"><div class="modal ${full?"fs":""}">${full?`<div class="mtop"><button class="btn sec sm" id="mClose">✕ خروج</button></div>`:""}${html}</div></div>`;
   $("mbg").addEventListener("click",e=>{ if(e.target.id==="mbg") closeModal(); });
+  if(full) $("mClose").onclick=()=>{ const b=typeof full==="string"&&$(full); if(b) b.click(); else closeModal(); };
 }
 function closeModal(){ $("modalRoot").innerHTML=""; }
 
@@ -1522,7 +1529,7 @@ function bldModal(b){
       return names.length?`<div class="sect">حذف وحدة من جميع الطوابق <small>مثلاً درج أو شفت أُضيف بالخطأ. الوحدات المسجّل عليها أعمال لا تُحذف.</small></div>
       <div class="row"><select id="dU" class="grow">${names.map(nm=>{ const c=b.floors.filter(f=>f.flats.some(x=>x.name===nm)).length; return `<option value="${esc(nm)}">${esc(nm)} — في ${c} طابق</option>`; }).join("")}</select><button class="btn bad sm" id="dUB">حذف</button></div>`:""; })()}
     <div class="err" id="aE"></div>
-    <div class="actions"><button class="btn sec" id="bmX">إغلاق</button></div>`);
+    <div class="actions"><button class="btn sec" id="bmX">إغلاق</button></div>`,"bmX");
   const add=(name,r,k)=>{ if(b.floors.some(f=>k?(f.k===k&&f.r===r):fLabel(f)===name)) return false;
     const o={id:"f"+uid(),k,r,name,flats:[]}; b.floors.push(o); return true; };
   const again=()=>{ afterLayout(); bldModal(b); };
@@ -1575,7 +1582,7 @@ function floorModal(b,f){
       <div class="row"><span class="muted">من الطابق</span><input type="text" id="cpF" inputmode="numeric" value="${f.r+1}" style="width:60px;text-align:center"><span class="muted">إلى</span><input type="text" id="cpT" inputmode="numeric" style="width:60px;text-align:center"><button class="btn sm" id="cpB">نسخ</button></div>
       <label class="row" style="margin-top:8px;font-size:14px"><input type="checkbox" id="cpR" style="width:20px;height:20px" ${looksNum?"checked":""}> ترقيم حسب الطابق (${esc(fl[0].name)} ← ${esc(renum(fl[0].name,f.r,f.r+1))})</label>`:""}
     <div class="err" id="fmE"></div>
-    <div class="actions"><button class="btn bad" id="fmD">حذف الطابق</button><button class="btn sec" id="fmX">رجوع</button></div>`);
+    <div class="actions"><button class="btn bad" id="fmD">حذف الطابق</button><button class="btn sec" id="fmX">رجوع</button></div>`,true);
   const again=()=>{ afterLayout(); floorModal(b,f); };
   $("fmX").onclick=()=>bldModal(b);
   if($("fmNS")) $("fmNS").onclick=()=>{ const nm=nd($("fmN").value).trim(); if(!nm) return;
@@ -1662,7 +1669,7 @@ function tradeModal(t,ty,tb){
     <div class="muted" id="tmStV" style="margin-top:4px"></div>
     <div class="err" id="tmE"></div>
     <div class="actions"><button class="btn ok" id="tmSave">حفظ التعديلات</button><button class="btn sec" id="tmX">إغلاق</button></div>
-    <div class="actions"><button class="btn bad" id="tmD">حذف الصنف</button></div>`);
+    <div class="actions"><button class="btn bad" id="tmD">حذف الصنف</button></div>`,"tmX");
   const collect=()=>{ let ok=true;
     document.querySelectorAll("#tmS [data-n]").forEach(el=>{ const i=+el.dataset.n, nm=el.value.trim(), w=parseFloat(nd(document.querySelector(`#tmS [data-w="${i}"]`).value));
       const q=parseFloat(nd(document.querySelector(`#tmS [data-q="${i}"]`).value));

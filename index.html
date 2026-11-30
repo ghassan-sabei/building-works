@@ -338,7 +338,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.11";
+const APP_VERSION = "3.12";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -801,7 +801,7 @@ function openNote(n){
       ${n.st!=="fixed"?`<button class="btn sm" style="background:#b8860b" id="nFix">🟡 تم الإصلاح</button>`:""}
       ${n.st!=="acc"?`<button class="btn ok sm" id="nAcc">🟢 مستلمة</button>`:""}
       ${n.st!=="open"?`<button class="btn bad sm" id="nOpen">🔴 إعادة فتح</button>`:""}</div>
-      <div class="actions"><button class="btn bad" id="nDel">حذف الملاحظة</button></div>`}`);
+      <div class="actions"><button class="btn bad" id="nDel">حذف الملاحظة</button></div>`}`,"nX");
   let bsel=n.b, fsel=n.f, xsel=n.x, tsel=n.tr, ff=n.ff||"", fx=n.fx||"";
   function place(){ const b=bById(bsel), fs=floorsOf(b), box=$("nmP");
     if(!fs.length){ box.innerHTML=`<div class="two"><div class="field"><label>الطابق</label><input type="text" id="nFF" value="${esc(ff)}"></div><div class="field"><label>الشقة</label><input type="text" id="nFX" value="${esc(fx)}" placeholder="اختياري"></div></div>`;
@@ -1192,7 +1192,7 @@ function openEntry(e){
     <div class="actions">
       ${isNew?"":`<button class="btn bad" id="eDel">حذف</button>`}
       <button class="btn sec" id="eCancel">إلغاء</button>
-    </div>`);
+    </div>`,"eCancel");
   let bsel=e.b, fsel=e.fl, ftsel=e.fts, txtF=e.f||"", txtFlat=e.flat||"", trsel=trById(e.tr)?e.tr:"", stsel=e.st||"", dnsel=!!e.dn, qsel=e.qty?String(e.qty):"";
   const curRem=()=>{ const t=trById(trsel), st=t&&stsel&&stById(t,stsel,bsel); if(!st||!(+st.q>0)||!hasFloors()) return null;
     return qtyRemain(bsel,entUnits({b:bsel,fl:fsel,fts:ftsel}),st,e.id); };

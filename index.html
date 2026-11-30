@@ -341,7 +341,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.15";
+const APP_VERSION = "3.16";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -541,8 +541,8 @@ const isBl = x => !!x && (x.k==="bl" || (x.k!=="flat" && x.k!=="cor" && x.k!=="s
 const isAux = x => isCor(x)||isSh(x)||isSt(x)||isBl(x);
 const utype = (f,x) => isSt(x) ? "st" : isSh(x) ? "sh" : isBl(x) ? "bl" : isCor(x) ? "cor" : ftype(f);
 const mainFlats = f => f.flats.filter(x=>!isSt(x)); // وحدات الطابق بدون الأدراج
-const flLbl = t => /^(ممر|منور|شفت|درج|شرفة)/.test(t)||/ط.+:/.test(t) ? t : "شقة "+t;
-const uName = x => x ? (isAux(x) ? x.name : "شقة "+x.name) : "الطابق";
+const flLbl = t => /^(ممر|منور|شفت|درج|شرفة|فيلا|الفيلا|سرداب|السرداب|السطح)/.test(t)||/ط.+:/.test(t) ? t : "شقة "+t;
+const uName = x => x ? (isAux(x)||x.k==="main" ? x.name : "شقة "+x.name) : "الطابق";
 const shaftOf = (f,x) => x&&!isAux(x) ? f.flats.find(y=>isSh(y)&&(y.of===x.id||(!y.of&&y.name.replace(/^(منور|شفت)\s*/,"")===x.name))) : null;
 const balcOf = (f,x) => x&&!isAux(x) ? f.flats.find(y=>isBl(y)&&(y.of===x.id||(!y.of&&y.name.replace(/^(شرفة|بلكون|برندا)\s*/,"")===x.name))) : null;
 /* مراحل خاصة ببناية: t.bsets[bId] = {std:[...],cor:[...],...}؛ إذا وُجدت تُستخدم بدل المراحل الافتراضية لهذه البناية */
@@ -1625,6 +1625,7 @@ function floorModal(b,f){
     ${isNum&&fl.length?`<div class="sect">نسخ هذه الشقق إلى طوابق أخرى</div>
       <div class="row"><span class="muted">من الطابق</span><input type="text" id="cpF" inputmode="numeric" value="${f.r+1}" style="width:60px;text-align:center"><span class="muted">إلى</span><input type="text" id="cpT" inputmode="numeric" style="width:60px;text-align:center"><button class="btn sm" id="cpB">نسخ</button></div>
       <label class="row" style="margin-top:8px;font-size:14px"><input type="checkbox" id="cpR" style="width:20px;height:20px" ${looksNum?"checked":""}> ترقيم حسب الطابق (${esc(fl[0].name)} ← ${esc(renum(fl[0].name,f.r,f.r+1))})</label>`:""}
+    ${ftype(f)!=="std"&&!fl.some(isBl)?`<div class="sect">الشرفة <small>تُضاف شرفة لهذا الطابق، ويُسجَّل ${esc(fLabel(f))} نفسه كوحدة مستقلة إلى جانبها.</small></div><button class="btn sec sm" id="fmBl">+ شرفة لـ${esc(fLabel(f))}</button>`:""}
     <div class="err" id="fmE"></div>
     <div class="actions"><button class="btn bad" id="fmD">حذف الطابق</button><button class="btn sec" id="fmX">رجوع</button></div>`,true);
   const again=()=>{ afterLayout(); floorModal(b,f); };
@@ -1634,6 +1635,13 @@ function floorModal(b,f){
   $("fmAB").onclick=()=>{ const names=splitFlats($("fmA").value).map(x=>x.trim()).filter(Boolean); let n=0;
     names.forEach(nm=>{ if(!f.flats.some(x=>x.name===nm)){ f.flats.push({id:"x"+uid(),name:nm}); n++; } });
     if(!n){ $("fmE").textContent=names.length?"هذه الشقق موجودة مسبقاً":"يُرجى كتابة أرقام الشقق مفصولة بفاصلة"; return; } again(); };
+  if($("fmBl")) $("fmBl").onclick=()=>{ let me=f.flats.find(x=>!isAux(x));
+    if(!me){ // الطابق نفسه (فيلا/سرداب/سطح) يصير وحدة، وتنتقل إليه البيانات المسجلة على الطابق
+      me={id:"x"+uid(),name:fLabel(f),k:"main"}; f.flats.unshift(me);
+      const old=b.id+"|"+f.id+"|", nw=old+me.id;
+      [S.manual,S.uprice].forEach(o=>Object.keys(o).forEach(k=>{ if(k.startsWith(old+"|")){ o[nw+k.slice(old.length)]=o[k]; delete o[k]; } }));
+      Object.values(S.notes).forEach(n=>{ if(n.b===b.id&&n.f===f.id&&!n.x) n.x=me.id; }); }
+    f.flats.push({id:"x"+uid(),name:"شرفة",k:"bl",of:me.id}); again(); toast("تمت إضافة الشرفة ✓"); };
   $("fmF").querySelectorAll("button").forEach(x=>x.onclick=()=>flatModal(b,f,f.flats.find(y=>y.id===x.dataset.t)));
   if($("cpB")) $("cpB").onclick=()=>{ const a=parseInt(nd($("cpF").value)), z=nd($("cpT").value).trim()?parseInt(nd($("cpT").value)):a, rn=$("cpR").checked;
     if(!(a>=1)||!(z>=a)){ $("fmE").textContent="يُرجى كتابة أرقام الطوابق المراد النسخ إليها"; return; }
@@ -1657,7 +1665,7 @@ function flatModal(b,f,x){
   $("ftB").onclick=()=>floorModal(b,f);
   $("ftS").onclick=()=>{ const nm=nd($("ftN").value).trim(); if(!nm) return;
     if(f.flats.some(y=>y!==x&&y.name===nm)){ $("ftE").textContent="توجد شقة أخرى بالرقم نفسه في هذا الطابق"; return; }
-    x.name=nm; x.k=($("ftK").querySelector(".on")||{dataset:{k:"flat"}}).dataset.k; afterLayout(); floorModal(b,f); };
+    x.name=nm; const nk=($("ftK").querySelector(".on")||{dataset:{k:"flat"}}).dataset.k; x.k=nk==="flat"&&x.k==="main"?"main":nk; afterLayout(); floorModal(b,f); };
   $("ftK").querySelectorAll("button").forEach(el=>el.onclick=()=>$("ftK").querySelectorAll("button").forEach(y=>y.classList.toggle("on",y===el)));
   if($("ftD")) $("ftD").onclick=()=>{ f.flats=f.flats.filter(y=>y!==x); afterLayout(); floorModal(b,f); };
 }

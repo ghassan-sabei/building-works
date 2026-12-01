@@ -350,7 +350,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.23";
+const APP_VERSION = "3.24";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -2077,7 +2077,7 @@ function renderBox(){
       ${earned!=null&&!boxF.from&&!boxF.to?`<div><span>المنجز من الأعمال</span><b class="full">${money(earned)}</b></div>`:`<div><span>عدد الحركات</span><b>${rows.length}</b></div>`}</div>
     ${earned!=null&&!boxF.from&&!boxF.to?`<div class="muted" style="margin-top:6px">الفرق (المنجز − المصروف بالدينار): <b style="color:${earned-T.IQD>=0?"var(--ok)":"var(--bad)"}"><span class="ltrn">${money(earned-T.IQD)}</span></b> د.ع${T.USD?" · المصروف بالدولار غير داخل في الفرق":""}</div>`:""}
     <div class="actions" style="margin-top:10px"><button class="btn sec" id="bxPv">🔍 معاينة</button><button class="btn ok" id="bxSh">📤 إرسال PDF</button></div></div>
-  <div class="card">${rows.length?`<table class="tbl"><thead><tr><th>التاريخ</th><th>البيان</th><th>الوصل</th><th>المبلغ</th></tr></thead><tbody>${rows.slice().reverse().map(r=>`<tr><td style="white-space:nowrap">${dmy(r.date)}</td><td>${esc(r.desc||"—")}</td><td>${esc(r.rcpt||"")}</td><td style="white-space:nowrap"><b><span class="ltrn">${r.cur==="USD"?"$ "+bxAmt(r.amount,"USD"):bxAmt(r.amount,"IQD")}</span></b></td></tr>`).join("")}</tbody></table>`:`<div class="empty">لا توجد مصاريف مسجلة لهذه البناية${boxF.from||boxF.to?" في هذه الفترة":""}.</div>`}</div>`;
+  `;
   box.innerHTML=h; hook();
   $("bxLink").onclick=()=>boxLinkModal(b);
   const set=(a,z)=>{ boxF={from:a,to:z}; renderBox(); };

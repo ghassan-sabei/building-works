@@ -350,7 +350,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.25";
+const APP_VERSION = "3.26";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -2085,8 +2085,8 @@ function renderBox(){
   const mr=o=>{ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+o); const a=isoOf(d); d.setMonth(d.getMonth()+1); d.setDate(0); return [a,isoOf(d)]; };
   $("bx0").onclick=()=>set(mr(0)[0],today()); $("bx1").onclick=()=>{ const m=mr(-1); set(m[0],m[1]); }; $("bxA").onclick=()=>set("","");
   const nm=()=>`كشف-صندوق-${b.name}-${today()}.pdf`;
-  $("bxPv").onclick=()=>openPreview(boxRep(b,L,rows,T),nm());
-  $("bxSh").onclick=()=>sharePdf(null,nm(),boxRep(b,L,rows,T));
+  $("bxPv").onclick=()=>openPreview(boxRep(b,L,rows,T,earned),nm());
+  $("bxSh").onclick=()=>sharePdf(null,nm(),boxRep(b,L,rows,T,earned));
 }
 function boxLinkModal(b){
   const all=boxAllBlds(), cur=boxLinkOf(b), multi=Object.keys(BOX.sites).length>1;
@@ -2097,12 +2097,14 @@ function boxLinkModal(b){
   $("blkAuto").onclick=()=>{ delete S.boxLink[b.id]; save(); closeModal(); renderBox(); };
   $("blkX").onclick=closeModal;
 }
-function boxRep(b,L,rows,T){
+function boxRep(b,L,rows,T,earned){
   const el=document.createElement("div"); el.className="rep";
   const per=boxF.from||boxF.to?`من ${boxF.from?dmy(boxF.from):"البداية"} إلى ${boxF.to?dmy(boxF.to):dmy(today())}`:"جميع التواريخ";
   el.innerHTML=`<h2>كشف مصاريف بناية <bdi>${esc(b.name)}</bdi> من الصندوق</h2><div class="sub">${S.project?esc(S.project)+" — ":""}${per} — ${dayName(today())} ${dmy(today())}</div>
-    <table><thead><tr><th>عدد الحركات</th><th>المصروف بالدينار</th><th>المصروف بالدولار</th></tr></thead><tbody>
-    <tr class="tot"><td>${rows.length}</td><td>${bxAmt(T.IQD,"IQD")}</td><td>${T.USD?bxAmt(T.USD,"USD"):"—"}</td></tr></tbody></table>
+    ${earned!=null&&!boxF.from&&!boxF.to?`<table><thead><tr><th>المنجز من الأعمال (د.ع)</th><th>المصروف بالدينار</th><th>الفرق (المنجز − المصروف)</th><th>المصروف بالدولار</th></tr></thead><tbody>
+    <tr class="tot"><td>${money(earned)}</td><td>${bxAmt(T.IQD,"IQD")}</td><td>${money(earned-T.IQD)}</td><td>${T.USD?bxAmt(T.USD,"USD"):"—"}</td></tr></tbody></table>${T.USD?`<div class="sub">المصروف بالدولار غير داخل في الفرق.</div>`:""}`
+    :`<table><thead><tr><th>المصروف بالدينار</th><th>المصروف بالدولار</th></tr></thead><tbody>
+    <tr class="tot"><td>${bxAmt(T.IQD,"IQD")}</td><td>${T.USD?bxAmt(T.USD,"USD"):"—"}</td></tr></tbody></table><div class="sub">المنجز من الأعمال والفرق يُحسبان على كامل المدة، فيظهران عند اختيار «جميع التواريخ».</div>`}
     <div class="sign"><div>المحاسب</div><div>المدير</div></div>`;
   return el;
 }

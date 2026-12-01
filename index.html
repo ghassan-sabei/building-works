@@ -223,6 +223,7 @@
     <h1>كشف أعمال البنايات</h1>
     <div class="proj" id="hProj"></div>
   </div>
+  <span id="syncB" style="font-size:15px"></span>
 </header>
 
 <main>
@@ -305,6 +306,10 @@
       <div class="muted" style="margin-top:6px;line-height:1.7">لكل صنف مراحل، ولكل مرحلة نسبة % من الصنف (مثلاً: التمديد 40%). نسبة إنجاز الشقة = مجموع نسب المراحل المنتهية.</div>
     </div>
     <div class="card">
+      <h2>☁ المزامنة بين الأجهزة</h2>
+      <div id="syncBox"></div>
+    </div>
+    <div class="card">
       <h2>نسخة احتياطية</h2>
       <div class="muted" style="line-height:1.7">جميع البيانات محفوظة على هذا الهاتف فقط، وفي حال تلف الهاتف أو حذف التطبيق تُفقد البيانات. يُنصح بإنشاء نسخة احتياطية بشكل دوري وإرسالها عبر واتساب أو البريد الإلكتروني.</div>
       <div class="muted" id="lastBk" style="margin:8px 0"></div>
@@ -342,7 +347,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.19";
+const APP_VERSION = "3.20";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -366,6 +371,10 @@ let S;
 function load(){
   try{ S=JSON.parse(localStorage.getItem(KEY)||"null"); }catch(e){ S=null; }
   if(!S || typeof S!=="object") S={};
+  normS();
+  fixJoinedFlats();
+}
+function normS(){
   S.project = S.project||"";
   S.buildings = Array.isArray(S.buildings)&&S.buildings.length ? S.buildings : [{id:"D1",name:"D1"},{id:"D2",name:"D2"}];
   S.entries = S.entries && typeof S.entries==="object" ? S.entries : {};
@@ -379,7 +388,6 @@ function load(){
   S.prices = S.prices && typeof S.prices==="object" ? S.prices : {};
   S.uprice = S.uprice && typeof S.uprice==="object" ? S.uprice : {};
   S.buildings.forEach(b=>{ if(!Array.isArray(b.floors)) b.floors=[]; b.floors.forEach(f=>{ if(!Array.isArray(f.flats)) f.flats=[]; }); });
-  fixJoinedFlats();
 }
 /* أرقام شقق مفصولة بفواصل أو "و" أو مدى (1-6) */
 function splitFlats(s){
@@ -403,7 +411,7 @@ function fixJoinedFlats(){
   if(ch) try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){}
 }
 function save(){
-  try{ localStorage.setItem(KEY,JSON.stringify(S)); return true; }
+  try{ localStorage.setItem(KEY,JSON.stringify(S)); if(window.__syReady) syncChanged(); return true; }
   catch(e){ alert("تعذّر الحفظ! الذاكرة ممتلئة. يُرجى إنشاء نسخة احتياطية فوراً."); return false; }
 }
 load();
@@ -1543,6 +1551,7 @@ function renderSettings(){
   });
   $("lastBk").textContent = S.lastBackup ? "آخر نسخة: "+dmy(isoOf(new Date(S.lastBackup))) : "لم يتم إنشاء نسخة احتياطية حتى الآن.";
   $("verTxt").textContent=APP_VERSION;
+  if(window.__syReady) renderSync();
   renderTrades();
 }
 function afterLayout(){ save(); linkOld(); renderSettings(); renderDay(); }
@@ -1815,6 +1824,178 @@ $("chkUpd").onclick=()=>{
 
 linkOld();
 renderDay();
+
+/* ---------- المزامنة بين الأجهزة (سيرفر Firebase نفسه تبع الصندوق: satcon-assad) ----------
+   بيانات هذا البرنامج بمجموعات خاصة فيه (bw_*) منفصلة عن بيانات الصندوق.
+   كل جهاز يحتفظ بنسخته بالذاكرة ويشتغل بدون إنترنت؛ أي تعديل محلي ينحفظ بقائمة PEND
+   لحتى يأكده السيرفر، فما يضيع شي إذا انسكر البرنامج بدون نت.
+   كل عمل/ملاحظة/مرحلة منتهية/سعر وحدة = مستند لحاله، فجهازين يسجلوا بنفس الوقت ما يمسحوا شغل بعض.
+   البنايات والأصناف والأسعار والمشروع = مستند لكل واحد (آخر تعديل هو المعتمد). */
+const FB_CFG={apiKey:"AIzaSyDuQOZFZbkyk85wOZNrzNDDuRAceHnmJuk",authDomain:"satcon-assad.firebaseapp.com",projectId:"satcon-assad",
+  storageBucket:"satcon-assad.firebasestorage.app",messagingSenderId:"606771906756",appId:"1:606771906756:web:726c48ee040eb73fbda191"};
+const FB_REMOTE="https://ghassan-sabei.github.io/building-works/fb.js";
+const SY_KEY="bw_sync", PEND_KEY="bw_pend";
+const SMAPS={e:"entries",n:"notes",m:"manual",u:"uprice"}, SCFG=["project","buildings","trades","prices"];
+const SCOL={c:"bw_c",e:"bw_e",n:"bw_n",m:"bw_m",u:"bw_u"};
+let SY=(()=>{ try{ return JSON.parse(localStorage.getItem(SY_KEY))||{}; }catch(e){ return {}; } })();
+let PEND=(()=>{ try{ return JSON.parse(localStorage.getItem(PEND_KEY))||{}; }catch(e){ return {}; } })();
+const SST={ready:false,cache:true,err:"",lastOk:0,flushing:false};
+let fbx=null,fauth=null,fdb=null,fbP=null,subs=[],SHADOW=null,INQ={},needRender=false;
+const saveSY=()=>{ try{ localStorage.setItem(SY_KEY,JSON.stringify(SY)); }catch(e){} };
+const savePend=()=>{ try{ localStorage.setItem(PEND_KEY,JSON.stringify(PEND)); }catch(e){} };
+const pendN=()=>Object.keys(PEND).length;
+/* كل البيانات كمفاتيح: "c:buildings" ، "e:<id>" ، "m:<b|f|x|stage>" ... → نص JSON */
+function syncItems(){ const o={};
+  SCFG.forEach(k=>{ o["c:"+k]=JSON.stringify(S[k]==null?null:S[k]); });
+  Object.entries(SMAPS).forEach(([p,name])=>Object.entries(S[name]||{}).forEach(([k,v])=>{ o[p+":"+k]=JSON.stringify(v); }));
+  return o; }
+function shadowInit(){ SHADOW=syncItems(); }
+function syncChanged(){
+  if(!SY.on) return; if(!SHADOW){ shadowInit(); return; }
+  const cur=syncItems(); let ch=false;
+  for(const k in cur) if(SHADOW[k]!==cur[k]){ PEND[k]=Date.now()+Math.random(); ch=true; }
+  for(const k in SHADOW) if(!(k in cur)){ PEND[k]=Date.now()+Math.random(); ch=true; }
+  SHADOW=cur;
+  if(ch){ savePend(); updBadge(); setTimeout(flush,300); }
+}
+const withNet=p=>Promise.race([p,new Promise((r,j)=>setTimeout(()=>j(new Error("timeout")),25000))]);
+function ensureFb(){ if(fbP) return fbP;
+  fbP=(window.FBS?Promise.resolve():loadScript("fb.js").catch(()=>loadScript(FB_REMOTE))).then(()=>{ fbx=window.FBS;
+    const app=fbx.initializeApp(FB_CFG,"bw");
+    try{ fauth=fbx.initializeAuth(app,{persistence:[fbx.indexedDBLocalPersistence,fbx.browserLocalPersistence]}); }catch(e){ fauth=fbx.initializeAuth(app,{persistence:fbx.inMemoryPersistence}); }
+    try{ fdb=fbx.initializeFirestore(app,{localCache:fbx.persistentLocalCache({tabManager:fbx.persistentMultipleTabManager()})}); }catch(e){ fdb=fbx.initializeFirestore(app,{localCache:fbx.memoryLocalCache()}); }
+  });
+  fbP.catch(()=>{ fbP=null; SST.err="nofb"; updBadge(); });
+  return fbP; }
+const authUser=()=>new Promise(res=>{ let done=false; const un=fbx.onAuthStateChanged(fauth,u=>{ if(done) return; done=true; res(u); setTimeout(()=>{ try{un();}catch(e){} },0); }); });
+function startSync(){ if(!SY.on) return;
+  ensureFb().then(authUser).then(u=>{ if(!u){ SST.err="out"; updBadge(); return; } SST.err=""; SST.ready=true; listen(); flush(); updBadge(); })
+    .catch(()=>{ SST.err="nofb"; updBadge(); setTimeout(()=>{ fbP=null; SST.err=""; startSync(); },60000); });
+}
+function stopListen(){ subs.forEach(u=>{ try{u();}catch(e){} }); subs=[]; }
+const dId=k=>encodeURIComponent(k), uId=k=>decodeURIComponent(k);
+function listen(){ stopListen();
+  Object.entries(SCOL).forEach(([p,col])=>{
+    subs.push(fbx.onSnapshot(fbx.collection(fdb,col),{includeMetadataChanges:true},snap=>{
+      SST.cache=snap.metadata.fromCache; if(!SST.cache) SST.lastOk=Date.now();
+      snap.docChanges().forEach(c=>{ if(c.type==="removed") return; const d=c.doc.data()||{}; INQ[p+":"+uId(c.doc.id)]=d.del?null:d.j; });
+      applyIncoming(); updBadge();
+    },e=>{ SST.err=String(e&&e.code||e); updBadge(); }));
+  });
+}
+/* يطبّق تعديلات الأجهزة الثانية — بس مو والنافذة مفتوحة أو المستخدم عم يكتب */
+function busyUI(){ const a=document.activeElement; return !!$("modalRoot").innerHTML || !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
+function applyIncoming(){
+  if(!Object.keys(INQ).length||busyUI()) return;
+  let ch=false;
+  for(const k in INQ){ const j=INQ[k]; delete INQ[k]; if(PEND[k]) continue;
+    const p=k.slice(0,1), id=k.slice(2);
+    if(j==null){ if(p==="c"||!(k in SHADOW)) continue; delete S[SMAPS[p]][id]; delete SHADOW[k]; ch=true; continue; }
+    if(SHADOW[k]===j) continue;
+    let v; try{ v=JSON.parse(j); }catch(e){ continue; }
+    if(p==="c") S[id]=v; else S[SMAPS[p]][id]=v;
+    SHADOW[k]=j; ch=true; }
+  if(!ch) return;
+  normS();
+  try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){}
+  needRender=true;
+}
+setInterval(()=>{ if(Object.keys(INQ).length) applyIncoming();
+  if(needRender&&!busyUI()){ needRender=false; refreshTab(); } },1500);
+function refreshTab(){ renderHeader(); renderBackupWarn();
+  if(tab==="day") renderDay(); if(tab==="progress") renderProgress(); if(tab==="notes") renderNotes();
+  if(tab==="finance") renderFin(); if(tab==="settings") renderSettings(); if(tab==="reports"){ renderReport(); renderAI(); } }
+/* يرسل اللي بقائمة PEND؛ تعديل صار أثناء الإرسال يضل للجولة الجاية */
+function flush(){
+  if(!SY.on||!SST.ready||SST.flushing||!pendN()) return;
+  SST.flushing=true;
+  const cur=syncItems(), b=fbx.writeBatch(fdb), taken=[]; let n=0;
+  for(const k in PEND){ if(n>=400) break;
+    const p=k.slice(0,1), ref=fbx.doc(fdb,SCOL[p],dId(k.slice(2)));
+    if(k in cur) b.set(ref,{j:cur[k],at:Date.now()}); else b.set(ref,{del:true,at:Date.now()});
+    taken.push([k,PEND[k]]); n++; }
+  b.commit().then(()=>{
+    taken.forEach(([k,s])=>{ if(PEND[k]===s) delete PEND[k]; });
+    savePend(); SST.flushing=false; SST.lastOk=Date.now(); SST.err=""; updBadge(); if(pendN()) setTimeout(flush,200);
+  },e=>{ SST.flushing=false; SST.err=String(e&&e.code||e); updBadge(); setTimeout(flush,15000); });
+}
+setInterval(()=>{ if(SY.on&&SST.ready&&pendN()&&!SST.flushing) flush(); },20000);
+function badgeTxt(){ if(!SY.on) return ""; const n=pendN();
+  if(SST.err==="out") return "🔴"; if(SST.err==="nofb") return "⚪"; if(SST.err&&SST.err!=="") return "🔴"+(n?" "+n:"");
+  if(!SST.ready||SST.cache) return "🟠"+(n?" "+n:""); return n?"🟠 "+n:"🟢"; }
+function updBadge(){ const b=$("syncB"); if(b) b.textContent=badgeTxt(); const x=$("syS"); if(x) x.innerHTML=syncStatus(); }
+const hm=ts=>{ const d=new Date(ts); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+" "+dmy(isoOf(d)); };
+function syncStatus(){ const n=pendN();
+  if(SST.err==="nofb") return "⚪ تعذّر تحميل مكونات المزامنة. يُرجى الاتصال بالإنترنت وإعادة فتح التطبيق.";
+  if(SST.err==="out") return "🔴 يُرجى تسجيل الدخول مرة أخرى.";
+  if(/permission/.test(SST.err)) return "🔴 السيرفر رفض الوصول. يجب تعديل قواعد الحماية (Rules) في Firebase.";
+  if(!SST.ready) return "🟠 جارٍ الاتصال...";
+  return (SST.cache?"🟠 لا يوجد اتصال. ستُرسل التعديلات تلقائياً عند عودة الإنترنت.":"🟢 متصل")+
+    (n?`<br>بانتظار الإرسال: <b>${n}</b>`:"<br>تم إرسال جميع التعديلات ✓")+(SST.lastOk?`<br><span class="muted">آخر اتصال: ${hm(SST.lastOk)}</span>`:""); }
+function authMsg(e){ const c=String(e&&e.code||e&&e.message||e);
+  if(/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)) return "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
+  if(/network|timeout|unavailable/.test(c)) return "لا يوجد اتصال بالإنترنت أو الاتصال ضعيف. يُرجى المحاولة مرة أخرى.";
+  if(/too-many/.test(c)) return "محاولات كثيرة. يُرجى الانتظار قليلاً ثم المحاولة.";
+  if(/permission/.test(c)) return "السيرفر رفض الوصول. يجب تعديل قواعد الحماية (Rules) في Firebase.";
+  return "خطأ: "+c; }
+function renderSync(){
+  const form=`<input type="email" id="syE" dir="ltr" autocomplete="username" placeholder="البريد الإلكتروني" value="${esc(SY.email||"")}" style="width:100%;margin-bottom:8px">
+    <input type="password" id="syP" dir="ltr" autocomplete="current-password" placeholder="كلمة المرور" style="width:100%"><div class="err" id="syErr" style="margin:6px 0"></div>`;
+  let h;
+  if(!SY.on) h=`<div class="muted" style="line-height:1.7;margin-bottom:8px">لربط الهاتف واللابتوب والأجهزة الأخرى ببيانات واحدة. يُسجَّل الدخول بحساب سيرفر الصندوق نفسه، وتبقى بيانات هذا البرنامج منفصلة عن بيانات الصندوق. يعمل التطبيق بدون إنترنت ويُزامن عند عودة الاتصال.</div>${form}<button class="btn ok" id="syIn" style="width:100%">تسجيل الدخول والربط</button>`;
+  else if(SST.err==="out") h=`<div id="syS">${syncStatus()}</div>${form}<button class="btn ok" id="syIn" style="width:100%">تسجيل الدخول</button>`;
+  else h=`<div>الحساب: <b dir="ltr">${esc(SY.email||"")}</b></div><div id="syS" style="margin:6px 0 10px;line-height:1.7">${syncStatus()}</div>
+    <div class="actions"><button class="btn sec" id="syNow">🔄 مزامنة الآن</button><button class="btn bad" id="syOut">تسجيل الخروج</button></div>`;
+  $("syncBox").innerHTML=h;
+  const bIn=$("syIn");
+  if(bIn) bIn.onclick=()=>{
+    const em=$("syE").value.trim(), pw=$("syP").value, er=$("syErr");
+    if(!em||!pw){ er.textContent="يُرجى كتابة البريد الإلكتروني وكلمة المرور."; return; }
+    bIn.disabled=true; er.style.color="var(--muted)"; er.textContent="جارٍ الاتصال...";
+    withNet(ensureFb().then(()=>fbx.signInWithEmailAndPassword(fauth,em,pw))).then(cred=>{
+      SY.email=em; saveSY();
+      if(SY.on){ SST.err=""; SST.ready=true; listen(); flush(); renderSync(); return; }
+      return withNet(fbx.getDocsFromServer(fbx.query(fbx.collection(fdb,SCOL.c),fbx.limit(1)))).then(q=>{
+        if(q.empty) return firstUpload();
+        const local=Object.keys(S.entries).length;
+        if(!local) return download();
+        modal(`<h3>توجد بيانات على السيرفر</h3><p style="line-height:1.7">سيتم تحميل بيانات السيرفر إلى هذا الجهاز، <b>وستُستبدل البيانات الموجودة عليه (${local} عمل)</b>.</p>
+          <div class="muted">إذا كان على هذا الجهاز بيانات غير موجودة على السيرفر، يُرجى إنشاء نسخة احتياطية أولاً، ثم استرجاعها بعد الربط لدمجها.</div>
+          <div class="actions" style="flex-direction:column;margin-top:12px"><button class="btn sec" id="mBk">💾 إنشاء نسخة احتياطية أولاً</button><button class="btn bad" id="mY">متابعة وتحميل بيانات السيرفر</button><button class="btn sec" id="mN">إلغاء</button></div>`);
+        $("mBk").onclick=backupShare;
+        $("mN").onclick=()=>{ closeModal(); try{fbx.signOut(fauth);}catch(e){} renderSync(); };
+        $("mY").onclick=()=>{ closeModal(); download(); };
+      });
+    }).catch(e=>{ bIn.disabled=false; er.style.color=""; er.textContent=authMsg(e); });
+  };
+  if($("syNow")) $("syNow").onclick=()=>{ if(!SST.ready) startSync(); else flush(); updBadge(); toast("جارٍ المزامنة..."); };
+  if($("syOut")) $("syOut").onclick=()=>{ const n=pendN();
+    if(!confirm("هل تريد تسجيل الخروج من المزامنة؟\nتبقى البيانات على هذا الجهاز لكنها لن تُزامن."+(n?`\n\nتنبيه: ${n} تعديل لم يُرسل بعد ولن يصل إلى السيرفر.`:""))) return;
+    stopListen(); try{fbx.signOut(fauth);}catch(e){} SY.on=false; saveSY(); PEND={}; savePend(); SST.ready=false; SHADOW=null; updBadge(); renderSync(); };
+}
+/* أول جهاز: يرفع كل بياناته */
+function firstUpload(){
+  const it=syncItems(); Object.keys(it).forEach(k=>{ PEND[k]=Date.now()+Math.random(); });
+  savePend(); SY.on=true; saveSY(); SST.ready=true; shadowInit(); listen(); flush(); updBadge(); renderSync();
+  alert(`✓ تم الربط\nجارٍ رفع بيانات هذا الجهاز (${pendN()} عنصر). أبقِ التطبيق مفتوحاً ومتصلاً بالإنترنت حتى تظهر 🟢، ثم سجّل الدخول على الأجهزة الأخرى.`);
+}
+/* باقي الأجهزة: تاخذ بيانات السيرفر بدل بياناتها */
+function download(){
+  modal(`<h3 style="text-align:center">جارٍ تحميل البيانات...</h3>`);
+  Promise.all(Object.entries(SCOL).map(([p,col])=>withNet(fbx.getDocsFromServer(fbx.collection(fdb,col))).then(q=>[p,q.docs])))
+  .then(all=>{
+    const lb=S.lastBackup; S={lastBackup:lb}; Object.values(SMAPS).forEach(n=>S[n]={});
+    all.forEach(([p,docs])=>docs.forEach(d=>{ const x=d.data()||{}; if(x.del||x.j==null) return; let v; try{ v=JSON.parse(x.j); }catch(e){ return; }
+      const id=uId(d.id); if(p==="c") S[id]=v; else S[SMAPS[p]][id]=v; }));
+    normS(); localStorage.setItem(KEY,JSON.stringify(S));
+    PEND={}; savePend(); SY.on=true; saveSY(); SST.ready=true; shadowInit(); listen();
+    closeModal(); linkOld(); refreshTab(); renderSync();
+    toast(`✓ تم تحميل ${Object.keys(S.entries).length} عمل`);
+  }).catch(e=>{ closeModal(); alert("تعذّر التحميل: "+authMsg(e)); try{fbx.signOut(fauth);}catch(x){} });
+}
+if(SY.on) shadowInit();
+window.__syReady=true;
+startSync();
 </script>
 </body>
 </html>

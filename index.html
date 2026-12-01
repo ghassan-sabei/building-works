@@ -350,7 +350,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.22";
+const APP_VERSION = "3.23";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -2072,12 +2072,12 @@ function renderBox(){
     <div class="row" style="gap:6px"><input type="date" id="bxF" value="${boxF.from}" class="grow"><span class="muted">إلى</span><input type="date" id="bxT" value="${boxF.to}" class="grow"></div>
     <div class="three" style="margin-top:8px"><button class="btn sec sm" id="bx0">هذا الشهر</button><button class="btn sec sm" id="bx1">الشهر الماضي</button><button class="btn sec sm" id="bxA">الكل</button></div>
     <div class="muted" style="margin-top:6px">${boxF.from||boxF.to?`من ${boxF.from?dmy(boxF.from):"البداية"} إلى ${boxF.to?dmy(boxF.to):"اليوم"}`:"جميع التواريخ"}</div></div>
-  <div class="card"><div class="pgh"><b>المصاريف — <bdi>${esc(b.name)}</bdi></b><span class="muted">${rows.length} فاتورة</span></div>
+  <div class="card"><div class="pgh"><b>المصاريف — <bdi>${esc(b.name)}</bdi></b><span class="muted">${rows.length} حركة</span></div>
     <div class="fin3" style="margin-top:10px"><div><span>بالدينار</span><b style="color:var(--bad)">${bxAmt(T.IQD,"IQD")}</b></div><div><span>بالدولار</span><b style="color:var(--bad)">${T.USD?"$ "+bxAmt(T.USD,"USD"):"—"}</b></div>
-      ${earned!=null&&!boxF.from&&!boxF.to?`<div><span>المنجز من الأعمال</span><b class="full">${money(earned)}</b></div>`:`<div><span>عدد الفواتير</span><b>${rows.length}</b></div>`}</div>
+      ${earned!=null&&!boxF.from&&!boxF.to?`<div><span>المنجز من الأعمال</span><b class="full">${money(earned)}</b></div>`:`<div><span>عدد الحركات</span><b>${rows.length}</b></div>`}</div>
     ${earned!=null&&!boxF.from&&!boxF.to?`<div class="muted" style="margin-top:6px">الفرق (المنجز − المصروف بالدينار): <b style="color:${earned-T.IQD>=0?"var(--ok)":"var(--bad)"}"><span class="ltrn">${money(earned-T.IQD)}</span></b> د.ع${T.USD?" · المصروف بالدولار غير داخل في الفرق":""}</div>`:""}
     <div class="actions" style="margin-top:10px"><button class="btn sec" id="bxPv">🔍 معاينة</button><button class="btn ok" id="bxSh">📤 إرسال PDF</button></div></div>
-  <div class="card">${rows.length?`<table class="tbl"><thead><tr><th>التاريخ</th><th>البيان</th><th>الوصل</th><th>المبلغ</th></tr></thead><tbody>${rows.slice().reverse().map(r=>`<tr><td style="white-space:nowrap">${dmy(r.date)}</td><td>${esc(r.desc||"—")}${r.inv?` <small class="muted">فاتورة ${esc(r.inv)}</small>`:""}</td><td>${esc(r.rcpt||"")}</td><td style="white-space:nowrap"><b><span class="ltrn">${r.cur==="USD"?"$ "+bxAmt(r.amount,"USD"):bxAmt(r.amount,"IQD")}</span></b></td></tr>`).join("")}</tbody></table>`:`<div class="empty">لا توجد مصاريف مسجلة لهذه البناية${boxF.from||boxF.to?" في هذه الفترة":""}.</div>`}</div>`;
+  <div class="card">${rows.length?`<table class="tbl"><thead><tr><th>التاريخ</th><th>البيان</th><th>الوصل</th><th>المبلغ</th></tr></thead><tbody>${rows.slice().reverse().map(r=>`<tr><td style="white-space:nowrap">${dmy(r.date)}</td><td>${esc(r.desc||"—")}</td><td>${esc(r.rcpt||"")}</td><td style="white-space:nowrap"><b><span class="ltrn">${r.cur==="USD"?"$ "+bxAmt(r.amount,"USD"):bxAmt(r.amount,"IQD")}</span></b></td></tr>`).join("")}</tbody></table>`:`<div class="empty">لا توجد مصاريف مسجلة لهذه البناية${boxF.from||boxF.to?" في هذه الفترة":""}.</div>`}</div>`;
   box.innerHTML=h; hook();
   $("bxLink").onclick=()=>boxLinkModal(b);
   const set=(a,z)=>{ boxF={from:a,to:z}; renderBox(); };
@@ -2102,8 +2102,8 @@ function boxRep(b,L,rows,T){
   const per=boxF.from||boxF.to?`من ${boxF.from?dmy(boxF.from):"البداية"} إلى ${boxF.to?dmy(boxF.to):dmy(today())}`:"جميع التواريخ";
   el.innerHTML=`<h2>كشف مصاريف بناية <bdi>${esc(b.name)}</bdi> من الصندوق</h2><div class="sub">${S.project?esc(S.project)+" — ":""}${per} — ${dayName(today())} ${dmy(today())}</div>
     <table><thead><tr><th style="width:30px">#</th><th style="width:90px">التاريخ</th><th>البيان</th><th style="width:70px">رقم الوصل</th><th style="width:110px">بالدينار</th><th style="width:80px">بالدولار</th></tr></thead><tbody>
-    ${rows.map((r,i)=>`<tr><td>${i+1}</td><td>${dmy(r.date)}</td><td>${esc(r.desc||"—")}${r.inv?` (فاتورة ${esc(r.inv)})`:""}</td><td>${esc(r.rcpt||"")}</td><td>${r.cur==="USD"?"":bxAmt(r.amount,"IQD")}</td><td>${r.cur==="USD"?bxAmt(r.amount,"USD"):""}</td></tr>`).join("")||`<tr><td colspan="6">لا توجد مصاريف</td></tr>`}
-    <tr class="tot"><td colspan="4">المجموع (${rows.length} فاتورة)</td><td>${bxAmt(T.IQD,"IQD")}</td><td>${T.USD?bxAmt(T.USD,"USD"):"—"}</td></tr></tbody></table>
+    ${rows.map((r,i)=>`<tr><td>${i+1}</td><td>${dmy(r.date)}</td><td>${esc(r.desc||"—")}</td><td>${esc(r.rcpt||"")}</td><td>${r.cur==="USD"?"":bxAmt(r.amount,"IQD")}</td><td>${r.cur==="USD"?bxAmt(r.amount,"USD"):""}</td></tr>`).join("")||`<tr><td colspan="6">لا توجد مصاريف</td></tr>`}
+    <tr class="tot"><td colspan="4">المجموع (${rows.length} حركة)</td><td>${bxAmt(T.IQD,"IQD")}</td><td>${T.USD?bxAmt(T.USD,"USD"):"—"}</td></tr></tbody></table>
     <div class="sign"><div>المحاسب</div><div>المدير</div></div>`;
   return el;
 }

@@ -347,7 +347,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.20";
+const APP_VERSION = "3.21";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -1582,11 +1582,26 @@ function bldModal(b){
       return names.length?`<div class="sect">حذف وحدة من جميع الطوابق <small>مثلاً درج أو شفت أُضيف بالخطأ. الوحدات المسجّل عليها أعمال لا تُحذف.</small></div>
       <div class="row"><select id="dU" class="grow">${names.map(nm=>{ const c=b.floors.filter(f=>f.flats.some(x=>x.name===nm)).length; return `<option value="${esc(nm)}">${esc(nm)} — في ${c} طابق</option>`; }).join("")}</select><button class="btn bad sm" id="dUB">حذف</button></div>`:""; })()}
     <div class="err" id="aE"></div>
+    <div class="sect" style="margin-top:18px">حذف البناية نهائياً <small>يحذف البناية مع جميع أعمالها وملاحظاتها ومراحلها المنتهية وأسعارها، ولا يمكن التراجع عنه.</small></div>
+    <button class="btn bad" id="bmDel" style="width:100%">🗑 حذف البناية نهائياً</button>
     <div class="actions"><button class="btn sec" id="bmX">إغلاق</button></div>`,"bmX");
   const add=(name,r,k)=>{ if(b.floors.some(f=>k?(f.k===k&&f.r===r):fLabel(f)===name)) return false;
     const o={id:"f"+uid(),k,r,name,flats:[]}; b.floors.push(o); return true; };
   const again=()=>{ afterLayout(); bldModal(b); };
   $("bmX").onclick=closeModal;
+  $("bmDel").onclick=()=>{
+    const ne=Object.values(S.entries).filter(e=>e.b===b.id).length, nn=Object.values(S.notes).filter(n=>n.b===b.id).length;
+    const typed=prompt(`سيتم حذف بناية ${b.name} نهائياً مع:\n• ${ne} عمل مسجّل\n• ${nn} ملاحظة\n• المراحل المنتهية والأسعار الخاصة بها\n\nلا يمكن التراجع عن الحذف${SY.on?"، وسيُحذف من جميع الأجهزة المرتبطة":""}.\nيُنصح بإنشاء نسخة احتياطية أولاً.\n\nللتأكيد اكتب اسم البناية: ${b.name}`);
+    if(typed==null) return;
+    if(typed.trim()!==b.name.trim()){ alert("الاسم غير مطابق، لم يتم الحذف."); return; }
+    Object.keys(S.entries).forEach(k=>{ if(S.entries[k].b===b.id) delete S.entries[k]; });
+    Object.keys(S.notes).forEach(k=>{ if(S.notes[k].b===b.id) delete S.notes[k]; });
+    const pre=b.id+"|";
+    [S.manual,S.uprice].forEach(o=>Object.keys(o).forEach(k=>{ if(k.startsWith(pre)) delete o[k]; }));
+    delete S.prices[b.id]; S.trades.forEach(t=>{ if(t.bsets) delete t.bsets[b.id]; });
+    S.buildings=S.buildings.filter(x=>x!==b);
+    closeModal(); save(); renderSettings(); renderDay(); toast(`تم حذف بناية ${b.name} ✓`);
+  };
   $("bmNS").onclick=()=>{ const t=nd($("bmN").value).trim(); if(!t) return;
     if(S.buildings.some(o=>o!==b&&o.name===t)){ $("aE").textContent="توجد بناية أخرى بالاسم نفسه"; return; } b.name=t; again(); };
   $("bmF").querySelectorAll(".flr").forEach(x=>x.onclick=()=>floorModal(b,flById(b,x.dataset.f)));

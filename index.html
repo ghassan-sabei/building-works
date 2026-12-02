@@ -350,7 +350,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.27";
+const APP_VERSION = "3.28";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -980,6 +980,15 @@ let aiQ="", aiB="", aiD=30;
    المنجز للوحدة = سعرها × نسبة إنجازها في الصنف (من أوزان المراحل) */
 const money = n => (n==null||isNaN(n)) ? "—" : Math.round(n).toLocaleString("en-US");
 const money2 = n => (n==null||isNaN(n)) ? "—" : (+n).toLocaleString("en-US",{maximumFractionDigits:2}); // مع الفلس
+// خانات المبالغ: فواصل الآلاف تنكتب لحالها أثناء الكتابة، والفاصلة العشرية (للفلس) مسموحة
+function fmtLive(el){ const v=nd(el.value).replace(/[٫]/g,"."), pos=el.selectionStart==null?v.length:el.selectionStart;
+  const before=v.slice(0,pos).replace(/[^0-9.]/g,"").length;
+  let raw=v.replace(/[^0-9.]/g,""); const i=raw.indexOf("."); if(i>=0) raw=raw.slice(0,i+1)+raw.slice(i+1).replace(/\./g,"").slice(0,2);
+  const parts=raw.split("."); let out=parts[0].replace(/\B(?=(\d{3})+(?!\d))/g,","); if(parts.length>1) out+="."+parts[1];
+  if(out===el.value) return; el.value=out;
+  let n=0,p=0; while(p<out.length&&n<before){ if(/[0-9.]/.test(out[p])) n++; p++; }
+  try{ el.setSelectionRange(p,p); }catch(e){} }
+document.addEventListener("input",e=>{ const t=e.target; if(t&&t.matches&&t.matches("input[data-mny]")) fmtLive(t); },true);
 const moneyT = n => n==null||isNaN(n) ? "—" : money(n)+" د.ع";
 const pMoney = v => { const x=parseFloat(nd(v).replace(/[,،٬\s]/g,"")); return isFinite(x)&&x>=0 ? x : null; };
 // سعر النوع؛ شقق الأرضي بدون سعر خاص = سعر الشقة
@@ -1014,7 +1023,7 @@ function unitPriceEditor(box,b,t){
     fs.slice().reverse().map(f=>{ const us=units.filter(u=>u.f===f); if(!us.length) return "";
       return `<div class="card"><div class="pgh"><b>${esc(fLabel(f))}</b><span class="muted" data-fs="${f.id}"></span></div>
         <div class="upg">${us.map(u=>{ const d=tyPrice(pr.ty,utype(u.f,u.x)), v=val(u);
-          return `<label><span>${esc(u.x?uName(u.x):"الطابق")}</span>${stagesFor(t,utype(u.f,u.x),b).length?"":`<i class="warnm">⚠</i>`}<input type="text" inputmode="numeric" data-k="${upKey(b,u,t)}" data-f="${f.id}" data-d="${d}" value="${v!=null?money(v):""}" placeholder="${d?money(d):"0"}"></label>`; }).join("")}</div>
+          return `<label><span>${esc(u.x?uName(u.x):"الطابق")}</span>${stagesFor(t,utype(u.f,u.x),b).length?"":`<i class="warnm">⚠</i>`}<input type="text" inputmode="decimal" dir="ltr" data-mny data-k="${upKey(b,u,t)}" data-f="${f.id}" data-d="${d}" value="${v!=null?money2(v):""}" placeholder="${d?money2(d):"0"}"></label>`; }).join("")}</div>
         ${f.k==="num"?`<div class="row" style="margin-top:8px"><span class="muted" style="font-size:12px">نسخ أسعار هذا الطابق إلى الطوابق من</span><input type="text" inputmode="numeric" class="w" data-cf="${f.id}" style="width:48px;text-align:center"><span class="muted" style="font-size:12px">إلى</span><input type="text" inputmode="numeric" class="w" data-ct="${f.id}" style="width:48px;text-align:center"><button class="btn sec sm" data-cp="${f.id}">نسخ</button></div>`:""}</div>`; }).join(""));
   const sum=()=>{ let tot=0; const per={};
     box.querySelectorAll("[data-k]").forEach(el=>{ const v=el.value.trim()?pMoney(el.value):null, x=v!=null?v:+el.dataset.d; tot+=x||0; per[el.dataset.f]=(per[el.dataset.f]||0)+(x||0); });
@@ -1077,10 +1086,10 @@ function renderFin(){
 function priceModal(b,t){
   const pr=prOf(b,t), units=unitsOf(b), tys=FTYPES.filter(([ty])=>units.some(u=>utype(u.f,u.x)===ty));
   modal(`<h3>أسعار ${esc(t.name)} — بناية <bdi>${esc(b.name)}</bdi></h3>
-    <div class="field"><label>المبلغ الكلي للصنف في البناية (دينار)</label><input type="text" id="pmT" inputmode="numeric" value="${pr.total?money(pr.total):""}" placeholder="مثلاً 50,000,000"></div>
+    <div class="field"><label>المبلغ الكلي للصنف في البناية (دينار)</label><input type="text" id="pmT" inputmode="decimal" dir="ltr" data-mny value="${pr.total?money2(pr.total):""}" placeholder="مثلاً 50,000,000"></div>
     <div class="sect">سعر الوحدة حسب النوع <small>يُقسَّم سعر الوحدة على مراحلها حسب نسبها %.</small></div>
     ${tys.map(([ty,nm])=>{ const n=units.filter(u=>utype(u.f,u.x)===ty).length, has=stagesFor(t,ty,b).length;
-      return `<div class="sw"><span class="nm">${nm} <small class="muted">(${n} وحدة${has?"":" — ⚠ لا توجد مراحل بعد"})</small></span><input type="text" class="w" style="width:120px" inputmode="numeric" data-ty="${ty}" value="${pr.ty&&pr.ty[ty]?money2(pr.ty[ty]):""}" placeholder="${ty==="gnd"?"كالشقة":"0"}"></div>`; }).join("")}
+      return `<div class="sw"><span class="nm">${nm} <small class="muted">(${n} وحدة${has?"":" — ⚠ لا توجد مراحل بعد"})</small></span><input type="text" class="w" style="width:120px" inputmode="decimal" dir="ltr" data-mny data-ty="${ty}" value="${pr.ty&&pr.ty[ty]?money2(pr.ty[ty]):""}" placeholder="${ty==="gnd"?"كالشقة":"0"}"></div>`; }).join("")}
     <div class="preview" id="pmC" style="margin-top:10px"></div>
     <div class="err" id="pmE"></div>
     <div class="actions"><button class="btn ok" id="pmS">حفظ</button><button class="btn sec" id="pmX">إلغاء</button></div>`,"pmX");
@@ -1107,7 +1116,7 @@ function unitPriceModal(b,f,x,t){
   const u={f,x}, k=upKey(b,u,t), def=tyPrice(prOf(b,t).ty,utype(f,x)), cur=S.uprice[k];
   modal(`<h3>سعر ${esc(uName(x))} · ${esc(fLabel(f))} — ${esc(t.name)}</h3>
     <div class="muted" style="margin-bottom:8px">السعر الافتراضي لهذا النوع: ${moneyT(def)}</div>
-    <div class="field"><label>سعر خاص (اتركه فارغاً لاستخدام السعر الافتراضي)</label><input type="text" id="upV" inputmode="numeric" value="${cur!=null?money(cur):""}"></div>
+    <div class="field"><label>سعر خاص (اتركه فارغاً لاستخدام السعر الافتراضي)</label><input type="text" id="upV" inputmode="decimal" dir="ltr" data-mny value="${cur!=null?money2(cur):""}"></div>
     ${x?`<label class="chk"><input type="checkbox" id="upAll"> تطبيق على «${esc(uName(x))}» في جميع الطوابق</label>`:""}
     <div class="actions"><button class="btn ok" id="upS">حفظ</button><button class="btn sec" id="upX">إلغاء</button></div>`);
   $("upX").onclick=closeModal;

@@ -350,7 +350,7 @@
 
 <script>
 /* app-marker: bw_report_v1 */
-const APP_VERSION = "3.26";
+const APP_VERSION = "3.27";
 const KEY = "bw_data_v1";
 
 if(!window.AndroidBridge && "serviceWorker" in navigator && location.protocol==="https:"){
@@ -979,6 +979,7 @@ let aiQ="", aiB="", aiD=30;
    S.uprice["b|f|x|tr"] = سعر خاص لوحدة معيّنة (شقة أكبر مثلاً)
    المنجز للوحدة = سعرها × نسبة إنجازها في الصنف (من أوزان المراحل) */
 const money = n => (n==null||isNaN(n)) ? "—" : Math.round(n).toLocaleString("en-US");
+const money2 = n => (n==null||isNaN(n)) ? "—" : (+n).toLocaleString("en-US",{maximumFractionDigits:2}); // مع الفلس
 const moneyT = n => n==null||isNaN(n) ? "—" : money(n)+" د.ع";
 const pMoney = v => { const x=parseFloat(nd(v).replace(/[,،٬\s]/g,"")); return isFinite(x)&&x>=0 ? x : null; };
 // سعر النوع؛ شقق الأرضي بدون سعر خاص = سعر الشقة
@@ -1079,15 +1080,25 @@ function priceModal(b,t){
     <div class="field"><label>المبلغ الكلي للصنف في البناية (دينار)</label><input type="text" id="pmT" inputmode="numeric" value="${pr.total?money(pr.total):""}" placeholder="مثلاً 50,000,000"></div>
     <div class="sect">سعر الوحدة حسب النوع <small>يُقسَّم سعر الوحدة على مراحلها حسب نسبها %.</small></div>
     ${tys.map(([ty,nm])=>{ const n=units.filter(u=>utype(u.f,u.x)===ty).length, has=stagesFor(t,ty,b).length;
-      return `<div class="sw"><span class="nm">${nm} <small class="muted">(${n} وحدة${has?"":" — ⚠ لا توجد مراحل بعد"})</small></span><input type="text" class="w" style="width:120px" inputmode="numeric" data-ty="${ty}" value="${pr.ty&&pr.ty[ty]?money(pr.ty[ty]):""}" placeholder="${ty==="gnd"?"كالشقة":"0"}"></div>`; }).join("")}
+      return `<div class="sw"><span class="nm">${nm} <small class="muted">(${n} وحدة${has?"":" — ⚠ لا توجد مراحل بعد"})</small></span><input type="text" class="w" style="width:120px" inputmode="numeric" data-ty="${ty}" value="${pr.ty&&pr.ty[ty]?money2(pr.ty[ty]):""}" placeholder="${ty==="gnd"?"كالشقة":"0"}"></div>`; }).join("")}
     <div class="preview" id="pmC" style="margin-top:10px"></div>
     <div class="err" id="pmE"></div>
     <div class="actions"><button class="btn ok" id="pmS">حفظ</button><button class="btn sec" id="pmX">إلغاء</button></div>`,"pmX");
   const calc=()=>{ const ty={}; document.querySelectorAll("[data-ty]").forEach(el=>{ const v=pMoney(el.value); if(v) ty[el.dataset.ty]=v; });
     let dist=0; units.forEach(u=>{ const o=S.uprice[upKey(b,u,t)]; dist+=o!=null?+o:tyPrice(ty,utype(u.f,u.x)); });
     const total=pMoney($("pmT").value)||0, d=dist-total;
-    $("pmC").innerHTML=`مجموع التوزيع (عدد الوحدات × السعر${Object.keys(S.uprice).some(k=>k.startsWith(b.id+"|")&&k.endsWith("|"+t.id))?" مع الأسعار الخاصة":""}): <b>${money(dist)}</b><br>${total?(Math.abs(d)<1?"✓ مطابق للمبلغ الكلي":`الفرق عن المبلغ الكلي: <b>${d>0?"زائد ":"ناقص "}${money(Math.abs(d))}</b>`):"لم يُحدد المبلغ الكلي"}`;
+    $("pmC").innerHTML=`مجموع التوزيع (عدد الوحدات × السعر${Object.keys(S.uprice).some(k=>k.startsWith(b.id+"|")&&k.endsWith("|"+t.id))?" مع الأسعار الخاصة":""}): <b>${money(dist)}</b><br>${total?(Math.abs(d)<1?"✓ مطابق للمبلغ الكلي":`الفرق عن المبلغ الكلي: <b>${d>0?"زائد ":"ناقص "}${money(Math.abs(d))}</b><button class="btn ok sm" id="pmFix" style="margin-top:8px;width:100%">⚖ تصحيح الفرق بتقسيمه على جميع الشقق</button>`):"لم يُحدد المبلغ الكلي"}`;
+    if($("pmFix")) $("pmFix").onclick=fixDiff;
     return {ty,total}; };
+  // يقسم الفرق على كل الشقق (والأرضي إذا كان «كالشقة») بدون أسعار خاصة: سعر الشقة يصير مع فلس
+  const fixDiff=()=>{ const c=calc(), gIn=document.querySelector('[data-ty="gnd"]'), gSame=!gIn||!pMoney(gIn.value);
+    const isFl=u=>{ const ty=utype(u.f,u.x); return ty==="std"||(ty==="gnd"&&gSame); };
+    let other=0, n=0; units.forEach(u=>{ const o=S.uprice[upKey(b,u,t)]; if(o!=null) other+=+o; else if(isFl(u)) n++; else other+=tyPrice(c.ty,utype(u.f,u.x)); });
+    if(!n){ $("pmE").textContent="لا توجد شقق بدون سعر خاص لتقسيم الفرق عليها"; return; }
+    const per=Math.round((c.total-other)/n*100)/100;
+    if(!(per>0)){ $("pmE").textContent="مجموع أسعار الوحدات الأخرى أكبر من المبلغ الكلي"; return; }
+    const sIn=document.querySelector('[data-ty="std"]'); if(!sIn) return; sIn.value=money2(per); calc();
+    toast(`سعر الشقة صار ${money2(per)} — اضغط «حفظ»`); };
   document.querySelectorAll("#pmT,[data-ty]").forEach(el=>el.addEventListener("input",calc)); calc();
   $("pmX").onclick=closeModal;
   $("pmS").onclick=()=>{ const c=calc(); S.prices[b.id]=S.prices[b.id]||{}; S.prices[b.id][t.id]={total:c.total,ty:c.ty}; save(); closeModal(); renderFin(); toast("تم الحفظ ✓"); };
